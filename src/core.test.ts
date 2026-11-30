@@ -373,3 +373,24 @@ test("modelOptions keeps text models newest first, tags tiers and always lists t
     { name: 'my-custom-model', tier: undefined },
   ]);
 });
+
+test("digestPosts: a picked digest keeps to its own posts, a topic digest takes the whole topic", () => {
+  const post = (id: string, cat: string) => ({ id, cat, code: id, user: 'u', caption: '', alt: '', type: 'image', takenAt: 0, pic: '', thumb: '' }) as C.Post;
+  const saved = [post('a', 'x'), post('b', 'x'), post('c', 'y')];
+  assert.deepEqual(C.digestPosts('x', { sourceIds: ['c', 'a'], picked: true }, saved).map(p => p.id), ['c', 'a']);
+  assert.deepEqual(C.digestPosts('x', { sourceIds: ['b'] }, saved).map(p => p.id), ['b', 'a']);
+  assert.equal(C.newSources({ sourceIds: ['a'], picked: true }, saved), 0);
+});
+
+test("sortTopics: an added topic joins the starter list before anything is sorted, and the user's topics after", () => {
+  const before = C.sortTopics([], { 食譜: '' }, 'zh');
+  assert.ok(before.includes('食譜') && before.includes('行銷') && before.length > 10);
+  const after = C.sortTopics([{ id: '1', cat: '心靈', pic: '' }], { 食譜: '' }, 'zh');
+  assert.deepEqual(after, ['心靈', '食譜']);
+});
+
+test("smallTopics never offers a topic the user set up for merging", () => {
+  const items = [...Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, cat: '商業', pic: '' })), { id: 's', cat: '食譜', pic: '' }];
+  assert.deepEqual(C.smallTopics(items, 'zh').small, ['食譜']);
+  assert.deepEqual(C.smallTopics(items, 'zh', ['食譜']).small, []);
+});

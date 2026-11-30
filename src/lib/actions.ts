@@ -2,11 +2,11 @@ import * as Core from '@/core';
 import type { Digest, Item, Lang, Post, User } from '@/core';
 import { toast } from 'sonner';
 import { record } from './error-log';
-import { gemini, Notice } from './gemini';
+import { checkCancel, gemini, Notice } from './gemini';
 import { t, when } from './i18n';
 import { fromIg } from './ig';
 import { clearThumbs, coverJobs, pool } from './thumbs';
-import { allItems, askConfirm, askText, avatars, db, DB_KEYS, DEFAULTS, emit, save, status, ui, uiLang, type DB, type Settings } from './store';
+import { allItems, askConfirm, askText, avatars, db, DB_KEYS, DEFAULTS, emit, progress, save, status, ui, uiLang, type DB, type Settings } from './store';
 
 const DAY = 864e5;
 const FOLLOWS_PER_CALL = 400;
@@ -18,7 +18,7 @@ const POSTS_PER_EXTRACT = 60;
 
 export async function run(fn: () => Promise<void>) {
   if (ui.busy) return;
-  Object.assign(ui, { busy: true, progress: 'busy', status: '' });
+  Object.assign(ui, { busy: true, progress: 'busy', status: '', cancel: new AbortController() });
   emit();
   // 狀態列只顯示進度；結果用 toast 回報，結束後狀態列回到上次同步時間
   try {
@@ -29,23 +29,35 @@ export async function run(fn: () => Promise<void>) {
     toast.error(t('error', (e as Error).message), { duration: 10000 });
     void record(e, 'action').catch(() => {});
   }
-  finally { Object.assign(ui, { busy: false, progress: null, status: idleStatus(), err: false }); emit(); }
+  finally { Object.assign(ui, { busy: false, progress: null, status: idleStatus(), err: false, cancel: null }); emit(); }
 }
 
+/** Asks the running action to stop at its next safe point (between IG pages, AI batches or image downloads). */
+export function cancelRun() {
+  if (!ui.cancel || ui.cancel.signal.aborted) return;
+  ui.cancel.abort();
+  status(t('cancelling'));
+}
+
+// Follow lists report IG's own count, so the bar can show a real percentage.
+const listProgress = (key: string) => (n: number, total: number | undefined, capShare: number) =>
+  progress(total ? Math.max(Math.min(n / total, 1), capShare) : 'busy', t(key, n, total ?? '…'));
+
 export const sync = () => run(async () => {
-  status(t('syncingSaved'));
   // ponytail: 50 pages caps the first import (~1000 posts) for good: later syncs stop at the
   // first known post, so older posts are never reached. Store next_max_id to resume if needed.
-  const saved = await fromIg<Parameters<typeof Core.slimPost>[0]>('saved', db.lastSync.saved ? db.saved.map(x => x.id) : [], 50);
+  progress('busy', t('syncingSaved', 0));
+  const saved = await fromIg<Parameters<typeof Core.slimPost>[0]>('saved', db.lastSync.saved ? db.saved.map(x => x.id) : [], 50,
+    n => progress('busy', t('syncingSaved', n)));
   db.saved = Core.mergeById(saved.map(Core.slimPost), db.saved);
   db.lastSync.saved = Date.now();
   await save();
   emit();
 
   if (Date.now() - (db.lastSync.following || 0) > DAY) {
-    status(t('syncingFollowing'));
-    // shortcut: IG sends 25 accounts a page, so 40 pages read 1000 at most; raise it for bigger accounts.
-    const following = await fromIg<Parameters<typeof Core.slimUser>[0]>('following', [], 40);
+    progress('busy', t('syncingFollowing', 0, '…'));
+    // shortcut: 40 pages read about 1000 accounts at most; raise it for bigger accounts.
+    const following = await fromIg<Parameters<typeof Core.slimUser>[0]>('following', [], 40, listProgress('syncingFollowing'));
     // Less than half the stored list usually means IG cut paging short, not a mass unfollow.
     // Refuse it once; the same short count on the next Sync is accepted as real.
     const short = following.length < db.following.length / 2;
@@ -57,8 +69,8 @@ export const sync = () => run(async () => {
     delete db.shortFollowing;
     // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
     // shortcut: 40 pages x 25 = 1000 followers read; past that, some mutual friends show as not following back.
-    status(t('syncingFollowers'));
-    const followers = await fromIg<Parameters<typeof Core.slimUser>[0]>('followers', [], 40);
+    progress('busy', t('syncingFollowers', 0, '…'));
+    const followers = await fromIg<Parameters<typeof Core.slimUser>[0]>('followers', [], 40, listProgress('syncingFollowers'));
     const fresh = Core.keepCats(following.map(Core.slimUser), db.following);
     Core.markFriends(fresh, new Set(followers.map(u => Core.slimUser(u).id)), db.settings.lang);
     db.following = fresh;
@@ -68,8 +80,10 @@ export const sync = () => run(async () => {
   const avatarJobs = avatarDownloads();
   const covers = await coverJobs();
   await pool([...avatarJobs, ...covers], job => job(), 'syncingImages');
+  // Whatever downloaded before a Stop is kept.
   if (avatarJobs.length) await chrome.storage.local.set({ avatars });
   if (covers.length) { ui.thumbsVersion++; emit(); }
+  checkCancel();
   if (!db.settings.apiKey) return status(t('needKey'));
   await categorize();
   status(t('synced', new Date().toLocaleTimeString()));
@@ -96,11 +110,11 @@ function avatarDownloads() {
 
 export async function categorize() {
   const first = !allItems().some(x => x.cat);
-  const cats = () => Core.groupCounts(allItems()).map(([c]) => c);
+  const cats = () => Core.sortTopics(allItems(), db.defs, db.settings.lang);
   const candidates = Core.friendCandidates(db.following);
   for (let i = 0; i < candidates.length; i += FRIEND_CHECKS_PER_CALL) {
-    ui.progress = i / candidates.length;
-    status(t('checkingFriends', i, candidates.length));
+    checkCancel();
+    progress(i / candidates.length, t('checkingFriends', i, candidates.length));
     const batch = candidates.slice(i, i + FRIEND_CHECKS_PER_CALL);
     Core.applyFriendCheck(batch, Core.parseJson(await gemini(Core.friendPrompt(batch), true, db.settings.model)), db.settings.lang);
     await save();
@@ -109,8 +123,8 @@ export async function categorize() {
   for (const [list, size] of [[db.following, FOLLOWS_PER_CALL], [db.saved, POSTS_PER_CALL]] as [Item[], number][]) {
     const todo = list.filter(x => !x.cat);
     for (let i = 0; i < todo.length; i += size) {
-      ui.progress = i / todo.length;
-      status(t('categorizing', i, todo.length));
+      checkCancel();
+      progress(i / todo.length, t('categorizing', i, todo.length));
       const batch = todo.slice(i, i + size);
       const known = cats();
       const answer = Core.parseJson(await gemini(Core.categorizePrompt(batch, known, db.settings.lang, db.defs), true, db.settings.model));
@@ -123,11 +137,12 @@ export async function categorize() {
   if (first && db.clubHint === undefined && allItems().some(x => x.cat)) { db.clubHint = true; await save(); }
 
   // ponytail: asks again on every run while a small topic has no similar big one; cheap on the lite model.
-  const { small, big } = Core.smallTopics(allItems(), db.settings.lang);
+  const { small, big } = Core.smallTopics(allItems(), db.settings.lang, Object.keys(db.defs));
   if (!small.length) return;
   status(t('mergingSmall', small.length));
   const map = Core.parseJson(await gemini(Core.mergePrompt(small, big, db.settings.lang), true, db.settings.model));
   Core.mergeSmall(allItems(), db.summaries, map, big);
+  for (const c of small) if (!allItems().some(x => x.cat === c)) delete db.defs[c];
   if (ui.view.cat && !allItems().some(x => x.cat === ui.view.cat)) ui.view.cat = '';
   await save();
   emit();
@@ -155,8 +170,11 @@ export async function applyTidy(merges: [string, string][], defs: Record<string,
     Core.renameCat(allItems(), db.summaries, from, to);
     if (ui.view.cat === from) ui.view.cat = to;
   }
+  // Merged-away topics lose their entry. Every other entry stays, including topics added in Settings that hold
+  // nothing yet, and a description the user wrote beats the AI's.
   const live = new Set(Core.groupCounts(allItems()).map(([c]) => c));
-  db.defs = Object.fromEntries(Object.entries({ ...db.defs, ...defs }).filter(([c]) => live.has(c)));
+  for (const [from] of merges) delete db.defs[from];
+  for (const [c, d] of Object.entries(defs)) if (live.has(c) && !db.defs[c]) db.defs[c] = d;
   await save();
   status(t('tidyDone', merges.length, Object.keys(db.defs).length));
 }
@@ -167,23 +185,23 @@ export const sortRest = () => run(async () => { await categorize(); status(t('so
 // a blocked prompt returns none, and saving it would wipe the old digest and mark it up to date.
 async function draft(cat: string, old: Digest | undefined, notes: string[]) {
   status(t('summarizing'));
-  const posts = Core.orderSources(old?.sourceIds || [], db.saved.filter(x => x.cat === cat));
+  const posts = Core.digestPosts(cat, old, db.saved);
   const text = await gemini(Core.summaryPrompt(cat, posts, db.settings.lang, notes, old?.text), false, db.settings.summaryModel);
   if (!text.trim()) throw new Error(t('digestEmpty'));
-  return { text, sourceIds: posts.map(p => p.id), notes, at: Date.now() };
+  return { text, sourceIds: posts.map(p => p.id), notes, at: Date.now(), ...(old?.picked && { picked: true }) };
 }
 
 /** Editor pipeline: pull separate ideas from the posts, then merge and edit them into one note. */
 async function draftNote(cat: string, old: Digest | undefined, notes: string[]) {
-  const posts = Core.orderSources(old?.sourceIds || [], db.saved.filter(x => x.cat === cat));
+  const posts = Core.digestPosts(cat, old, db.saved);
   const claims: Core.Claim[] = [];
   const skipped: Core.Skipped[] = [];
   const extract = async (numbers: number[], retry = false) => {
     for (let i = 0; i < numbers.length; i += POSTS_PER_EXTRACT) {
-      ui.progress = i / numbers.length;
-      status(t('notePulling', i, numbers.length));
+      checkCancel();
+      progress(i / numbers.length, t('notePulling', i, numbers.length));
       const batch = numbers.slice(i, i + POSTS_PER_EXTRACT);
-      const prompt = Core.extractPrompt(batch.map(n => posts[n - 1]), batch, db.settings.lang, cat, retry);
+      const prompt = Core.extractPrompt(batch.map(n => posts[n - 1]), batch, db.settings.lang, old?.picked ? '' : cat, retry);
       const answer = Core.parseJson(await gemini(prompt, true, db.settings.model));
       claims.push(...Core.parseClaims(answer, posts.length));
       skipped.push(...Core.parseSkipped(answer, posts.length));
@@ -194,6 +212,7 @@ async function draftNote(cat: string, old: Digest | undefined, notes: string[]) 
   const safe = claims.filter(c => !Core.isRisky(posts[c.n - 1]));
   for (const c of claims) if (Core.isRisky(posts[c.n - 1])) skipped.push({ n: c.n, why: 'risky' });
   if (!safe.length) throw new Notice(t('noteNoContent'));
+  checkCancel();
   ui.progress = 'busy';
   status(t('noteEditing'));
   const thin = posts.length - new Set([...claims, ...skipped].map(c => c.n)).size;
@@ -212,15 +231,30 @@ async function draftNote(cat: string, old: Digest | undefined, notes: string[]) 
   }
   edited.rest = Core.leftOver(edited, safe);
   edited.skipped = Core.groupSkipped(skipped, safe);
-  return { text: Core.noteToText(edited), edited, sourceIds: posts.map(p => p.id), notes, at: Date.now() };
+  checkCancel();
+  return { text: Core.noteToText(edited), edited, sourceIds: posts.map(p => p.id), notes, at: Date.now(), ...(old?.picked && { picked: true }) };
 }
 
 /** A new edited note next to digest i, so the two can be compared. Digest i stays as it is. */
 export const editDigest = (cat: string, i: number) => run(async () => {
   const list = db.summaries[cat];
-  const next: Digest = { ...(await draftNote(cat, undefined, list[i].notes || [])), id: Date.now().toString(36), title: t('noteTitle') };
+  const seed = list[i].picked ? { id: '', text: '', sourceIds: list[i].sourceIds, picked: true } : undefined;
+  const next: Digest = { ...(await draftNote(cat, seed, list[i].notes || [])), id: Date.now().toString(36), title: t('noteTitle') };
   list.push(next);
   ui.opened.add(cat + '#' + next.id);
+  await save();
+  status('');
+});
+
+/** A digest of only the posts the user ticked, kept under the topic on screen, or under "Picked" from All. */
+export const digestPicked = (ids: string[]) => run(async () => {
+  const cat = ui.view.cat || t('pickedTopic');
+  const seed = { id: '', text: '', sourceIds: ids, picked: true };
+  const next: Digest = { ...(await draftNote(cat, seed, [])), id: Date.now().toString(36), title: t('pickedTitle', ids.length) };
+  (db.summaries[cat] ||= []).push(next);
+  ui.opened.add(cat + '#' + next.id);
+  ui.picked = null;
+  if (!ui.view.cat) ui.view.tab = 'digests';
   await save();
   status('');
 });
@@ -228,7 +262,8 @@ export const editDigest = (cat: string, i: number) => run(async () => {
 /** The topic's first digest, in slot 0. */
 export const createDigest = (cat: string) => run(async () => {
   const next: Digest = { id: Date.now().toString(36), ...(await draftNote(cat, undefined, [])) };
-  (db.summaries[cat] ||= [])[0] = next;
+  // In front, so a digest of hand-picked posts already in this topic is kept.
+  (db.summaries[cat] ||= []).unshift(next);
   await save();
   status('');
 });
@@ -276,9 +311,29 @@ export async function renameTopic(from: string, to: string) {
   if (!to || to === from || ui.busy) return;
   Core.renameCat(allItems(), db.summaries, from, to);
   if (ui.view.cat === from) ui.view.cat = to;
-  if (db.defs[from]) { db.defs[to] ??= db.defs[from]; delete db.defs[from]; }
+  if (from in db.defs) { db.defs[to] ??= db.defs[from]; delete db.defs[from]; }
   await save();
   emit();
+}
+
+/** What belongs in a topic, in the user's words. The AI reads it when sorting. An empty text removes it. */
+export async function setTopicDef(cat: string, def: string) {
+  if (def.trim()) db.defs[cat] = def.trim();
+  else if (Core.groupCounts(allItems()).some(([c]) => c === cat)) delete db.defs[cat];
+  else db.defs[cat] = ''; // an added topic with no posts yet lives only here, so keep its entry
+  await save();
+  emit();
+}
+
+/** A topic of the user's own. It holds nothing until they move posts in or re-sort, which fills it. */
+export async function addTopic(name: string, def: string) {
+  const n = name.trim();
+  if (!n) return;
+  if (n in db.defs || allItems().some(x => x.cat === n)) return void toast(t('topicExists', n));
+  db.defs[n] = def.trim();
+  await save();
+  emit();
+  toast(t('topicAdded', n));
 }
 
 export async function deleteTopic(cat: string) {

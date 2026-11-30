@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, LayoutCells, LayoutCellsLarge, Magnifier, Pencil, Sparkles, TrashBin } from '@gravity-ui/icons';
+import { ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, LayoutCells, LayoutCellsLarge, Magnifier, Pencil, Sparkles, SquareCheck, Tags, TrashBin } from '@gravity-ui/icons';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import * as Core from '@/core';
-import { deleteTopic, sortRest, sync } from '@/lib/actions';
+import { deleteTopic, digestPicked, sortRest, sync } from '@/lib/actions';
 import { t } from '@/lib/i18n';
 import { db, emit, save, setView, ui, type Tab } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -69,6 +69,7 @@ export function ContextBar() {
   const [editing, setEditing] = useState(false);
   const list = tab === 'following' || tab === 'saved' ? db[tab] : null;
   if (!list?.length) return null;
+  if (tab === 'saved' && ui.picked) return <PickBar />;
   const untagged = list.filter(x => !x.cat).length;
 
   return (
@@ -81,7 +82,40 @@ export function ContextBar() {
       {untagged > 0 && onboarded() && (
         <Button variant="outline" aria-disabled={ui.busy} onClick={sortRest}><Sparkles />{t('sortRest', untagged)}</Button>
       )}
+      {tab === 'saved' && <Button variant="outline" onClick={() => { ui.picked = new Set(); emit(); }}><SquareCheck />{t('pickPosts')}</Button>}
+      <Button variant="outline" onClick={manageTopics}><Tags />{t('manageTopics')}</Button>
       {tab === 'following' && <ViewToggle />}
+    </div>
+  );
+}
+
+const manageTopics = () => {
+  setView({ tab: 'settings', cat: '' });
+  requestAnimationFrame(() => document.getElementById('topics')?.scrollIntoView({ block: 'start' }));
+};
+
+/** Replaces the filter row while posts are being ticked for a digest. Select all covers the posts on screen. */
+function PickBar() {
+  const { cat, q } = ui.view;
+  const picked = ui.picked!;
+  const shown = db.saved.filter(x => (!cat || x.cat === cat) && (!q || Core.matches(x, q)));
+  const all = shown.length > 0 && shown.every(p => picked.has(p.id));
+  const toggleAll = () => {
+    const next = new Set(picked);
+    for (const p of shown) if (all) next.delete(p.id); else next.add(p.id);
+    ui.picked = next;
+    emit();
+  };
+  const none = picked.size === 0;
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2 px-8 pt-5 pb-4 max-md:px-4">
+      <label className="flex h-9 items-center gap-2 rounded-[calc(var(--radius)-2px)] border border-line-strong bg-card px-3 text-sm font-medium shadow-[var(--shadow-xs)]">
+        <input type="checkbox" className="size-4 accent-primary" checked={all} onChange={toggleAll} />{t('pickAll', shown.length)}
+      </label>
+      <span className="text-sm text-muted-foreground tabular-nums" aria-live="polite">{t('pickedCount', picked.size)}</span>
+      <span className="flex-1" />
+      <Button variant="ghost" onClick={() => { ui.picked = null; emit(); }}>{t('cancel')}</Button>
+      <Button aria-disabled={none || ui.busy || undefined} onClick={() => { if (!none) digestPicked([...picked]); }}><Sparkles />{t('digestPicked', picked.size)}</Button>
     </div>
   );
 }

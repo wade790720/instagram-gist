@@ -5,6 +5,7 @@ import { keyProblem } from '@/lib/gemini';
 import { t } from '@/lib/i18n';
 import { allItems, db, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
+import { KeyFigure, SortFigure, SyncFigure } from './Figures';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -67,6 +68,7 @@ export function Welcome() {
               <li>{t('s1Create')}</li>
               <li>{t('s1Paste')}</li>
             </ol>
+            <KeyFigure />
             <div className="flex gap-2">
               <Input type="password" autoComplete="off" placeholder="AIza…" aria-label={t('apiKey')} value={key}
                 onChange={e => setKey(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveKey(); }} />
@@ -83,6 +85,7 @@ export function Welcome() {
               <li>{t('s2Login')}</li>
               <li>{t('s2Sync')}</li>
             </ol>
+            <SyncFigure />
             <p className="text-xs text-muted-foreground">{t('s2Time')}</p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={sync} aria-disabled={ui.busy}>
@@ -96,6 +99,7 @@ export function Welcome() {
           </Step>
 
           <Step n={3} title={t('s3Title')} state={state(false, hasKey && hasData)}>
+            <SortFigure />
             {ui.busy
               ? <p className="text-sm text-muted-foreground">{t('s3Busy')}</p>
               : untagged > 0 && <Button onClick={sortRest}><Sparkles />{t('sortRest', untagged)}</Button>}

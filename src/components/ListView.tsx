@@ -22,7 +22,8 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
     </Empty>
   );
   const shown = (items as (User | Post)[]).filter(x => (!cat || x.cat === cat) && (!q || Core.matches(x, q)));
-  const cats = Core.groupCounts(allItems()).map(([c]) => c);
+  // Topics added in Settings have no posts yet but must be pickable, so they can get their first one.
+  const cats = [...new Set([...Core.groupCounts(allItems()).map(([c]) => c), ...Object.keys(db.defs)])];
   if (!shown.length && q) return (
     <Empty text={t('noMatch', q)}>
       <Button variant="outline" onClick={() => setView({ q: '' })}>{t('clearSearch')}</Button>

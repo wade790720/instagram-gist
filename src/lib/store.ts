@@ -42,6 +42,11 @@ export const ui = {
   status: '',
   err: false,
   progress: null as null | 'busy' | number,
+  /** When the current progress run started, for the time-left estimate. */
+  phaseAt: 0,
+  cancel: null as AbortController | null,
+  /** Saved posts ticked for a digest of just those posts; null when not picking. */
+  picked: null as Set<string> | null,
   models: [] as string[],
   opened: new Set<string>(),
   ask: null as Ask | null,
@@ -69,7 +74,22 @@ export async function save() {
   if (gone.length) await chrome.storage.local.remove(gone);
 }
 export const status = (msg: string, err = false) => { Object.assign(ui, { status: msg, err }); emit(); };
-export const setView = (v: Partial<typeof ui.view>) => { Object.assign(ui.view, v); emit(); };
+export const setView = (v: Partial<typeof ui.view>) => {
+  if (v.tab && v.tab !== ui.view.tab) ui.picked = null; // ticking belongs to the Saved view it started in
+  Object.assign(ui.view, v);
+  emit();
+};
+/**
+ * Sets the progress bar and its line. A step starts its clock at 'busy' or 0, or when the number drops;
+ * 'busy' then a number keeps the clock, so the first page's time counts. After Stop the line keeps saying so.
+ */
+export const progress = (p: number | 'busy', msg: string) => {
+  const prev = ui.progress;
+  if (p === 'busy' || p === 0 || typeof prev !== 'number' && prev !== 'busy' || typeof prev === 'number' && p < prev) ui.phaseAt = Date.now();
+  ui.progress = p;
+  if (!ui.cancel?.signal.aborted) status(msg);
+  else emit();
+};
 export const allItems = () => [...db.following, ...db.saved];
 
 // Not confirm/prompt: a missed import would still compile and open the browser's own dialog.

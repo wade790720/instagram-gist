@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp } from '@gravity-ui/icons';
 import { groupCounts } from '@/core';
-import { applyTidy } from '@/lib/actions';
+import { applyTidy, cancelRun } from '@/lib/actions';
 import { t } from '@/lib/i18n';
 import { refreshModels } from '@/lib/gemini';
 import { allItems, db, emit, ui, useStore } from '@/lib/store';
@@ -37,6 +37,7 @@ export function App() {
               ? (onboarded() ? <ListView key={`${tab}|${ui.view.cat}|${ui.view.q}`} tab={tab} /> : <Welcome />)
               : tab === 'digests' ? <DigestsView /> : <SettingsView key="settings" />}
           </div>
+          <RunPanel />
           <StatusBar />
           <Button variant="outline" size="icon" aria-label={t('backToTop')} title={t('backToTop')}
             onClick={() => scroller.current?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
@@ -53,18 +54,50 @@ export function App() {
 }
 
 function StatusBar() {
-  const p = ui.progress;
   return (
-    <footer role="status" className="flex min-h-9 shrink-0 items-center gap-3 border-t px-8 py-1.5 text-xs max-md:px-4">
-      <span className={cn('min-w-0 flex-1', ui.err ? 'text-destructive' : 'text-muted-foreground')}>{ui.status}</span>
-      {p !== null && (
-        <span className="relative h-1 w-32 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
-          {p === 'busy'
-            ? <span className="absolute inset-y-0 w-1/3 animate-[indeterminate_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
-            : <span className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.round(p * 100)}%` }} />}
-        </span>
-      )}
+    <footer className="flex min-h-9 shrink-0 items-center gap-3 border-t px-8 py-1.5 text-xs max-md:px-4">
+      <span role="status" className={cn('min-w-0 flex-1', ui.err ? 'text-destructive' : 'text-muted-foreground')}>{ui.busy ? '' : ui.status}</span>
     </footer>
+  );
+}
+
+// Time left from the pace so far; hidden until there is enough of it to mean something.
+function eta(p: number) {
+  const spent = Date.now() - ui.phaseAt;
+  if (p < 0.05 || spent < 3000) return '';
+  const s = Math.round((spent / p) * (1 - p) / 1000);
+  return s < 60 ? t('etaSec', Math.max(s, 1)) : t('etaMin', Math.ceil(s / 60));
+}
+
+function RunPanel() {
+  const [, tick] = useState(0);
+  // The estimate is a clock; without this it freezes between progress updates (IG pauses, long AI calls).
+  useEffect(() => {
+    if (!ui.busy) return;
+    const id = setInterval(() => tick(n => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [ui.busy]);
+  if (!ui.busy) return null;
+  const p = ui.progress;
+  const stopping = !!ui.cancel?.signal.aborted;
+  return (
+    <div role="status" aria-live="polite"
+      className="tile absolute bottom-12 left-1/2 z-30 flex w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 flex-col gap-3 rounded-xl p-4">
+      <div className="flex items-start gap-3">
+        <p className="min-w-0 flex-1 pt-1.5 text-sm">{ui.status}</p>
+        <Button variant="outline" aria-disabled={stopping || undefined} onClick={cancelRun}>{t('stopRun')}</Button>
+      </div>
+      <div className="relative h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+        {typeof p === 'number'
+          ? <span className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.round(p * 100)}%` }} />
+          : <span className="absolute inset-y-0 w-1/3 animate-[indeterminate_1.2s_ease-in-out_infinite] rounded-full bg-primary" />}
+      </div>
+      {typeof p === 'number' && (
+        <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
+          <span>{Math.round(p * 100)}%</span><span>{eta(p)}</span>
+        </p>
+      )}
+    </div>
   );
 }
 

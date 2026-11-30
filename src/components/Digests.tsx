@@ -132,14 +132,16 @@ function EditedNoteView({ d, note }: { d: Digest; note: Core.EditedNote }) {
 
 export function TopicDigests({ cat }: { cat: string }) {
   const list = db.summaries[cat] || [];
-  if (!list.length) return (
+  // Digests of hand-picked posts don't cover the topic, so the topic can still get one of its own.
+  const make = !list.some(d => !d.picked) && (
     <div className="flex items-center gap-3 rounded-xl border border-dashed border-line-strong px-4 py-3">
       <Sparkles className="size-4 text-muted-foreground" />
       <span className="flex-1 text-muted-foreground">{t('noDigestYet')}</span>
       <Button size="sm" onClick={() => createDigest(cat)} aria-disabled={ui.busy}><Sparkles />{t('makeSummary')}</Button>
     </div>
   );
-  return <div className="flex flex-col gap-3">{list.map((d, i) => <DigestCard key={d.id} cat={cat} i={i} d={d} />)}</div>;
+  if (!list.length) return make;
+  return <div className="flex flex-col gap-3">{make}{list.map((d, i) => <DigestCard key={d.id} cat={cat} i={i} d={d} />)}</div>;
 }
 
 function DigestCard({ cat, i, d }: { cat: string; i: number; d: Digest }) {

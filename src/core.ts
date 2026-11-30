@@ -25,6 +25,8 @@ export interface Digest {
   at?: number;
   prev?: Omit<Digest, 'prev'>;
   edited?: EditedNote;
+  /** Written from posts the user ticked: it keeps to those posts and never pulls in the rest of its topic. */
+  picked?: boolean;
 }
 export type Summaries = Record<string, Digest[]>;
 
@@ -242,9 +244,20 @@ export function renameCat(items: Tagged[], summaries: Summaries, from: string, t
 }
 
 const SMALL = 5;
-export function smallTopics(items: Tagged[], l: string) {
+/**
+ * Topics the AI sorts into. Once anything is sorted, the user's own topics plus the ones they added in Settings;
+ * before that, the starter list plus the added ones, so one added topic never replaces the whole starter list.
+ */
+export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string) {
   const L = lang(l);
-  const counts = groupCounts(items).filter(([c]) => c !== L.other && c !== L.friends);
+  const used = groupCounts(items).map(([c]) => c).filter(c => c !== L.friends);
+  return [...new Set([...(used.length ? used : [...L.topics, L.other]), ...Object.keys(defs)])];
+}
+
+/** `keep` names topics the user set up in Settings; they are never merged away for being small. */
+export function smallTopics(items: Tagged[], l: string, keep: string[] = []) {
+  const L = lang(l);
+  const counts = groupCounts(items).filter(([c]) => c !== L.other && c !== L.friends && !keep.includes(c));
   const big = counts.filter(([, n]) => n > SMALL).map(([c]) => c);
   const small = counts.filter(([c, n]) => n <= SMALL && items.some(x => x.cat === c && !x.manual)).map(([c]) => c);
   return { small: big.length ? small : [], big };
@@ -372,7 +385,8 @@ export function extractPrompt(posts: Post[], numbers: number[], l: string, cat: 
     '- Every post goes in claims or in skipped.',
     '- A claim must state the idea itself. A hook that only promises it, like "3 sentences that beat 90% of people" or "follow along as we break it down", is not a claim.',
     '- One plain sentence that states an opinion IS a claim, like "the market buys certainty, not products". When unsure between a claim and a teaser, make it a claim: the editor cuts weak ones later.',
-    `- skipped.why: "teaser" = the idea is only in the video or images, "promo" = it only pushes a course, link, DM or giveaway, "offtopic" = it does not belong under "${cat}".`,
+    // No topic for a digest of hand-picked posts: the user chose them, so none is off-topic.
+    `- skipped.why: "teaser" = the idea is only in the video or images, "promo" = it only pushes a course, link, DM or giveaway${cat ? `, "offtopic" = it does not belong under "${cat}"` : ''}.`,
     '- One idea per claim, but a named framework or step list stays whole in one claim, with every step.',
     '- Copy exact numbers, names, formulas, tools and steps. Never soften them into a general statement.',
     '- who: the person this post credits for the idea. Use "" if it names nobody. Never guess, and never use the account that posted it.',
@@ -547,7 +561,15 @@ export function orderSources(prevIds: string[], posts: Post[]): Post[] {
   return prevIds.map(id => byId.get(id)).filter((p): p is Post => !!p).concat(posts.filter(p => !had.has(p.id)));
 }
 
-export function newSources(summary: Pick<Digest, 'sourceIds'>, posts: Tagged[]) {
+/** The posts a digest is written from: a picked digest keeps its own posts, a topic digest takes the whole topic. */
+export function digestPosts(cat: string, old: Pick<Digest, 'sourceIds' | 'picked'> | undefined, saved: Post[]): Post[] {
+  if (!old?.picked) return orderSources(old?.sourceIds || [], saved.filter(p => p.cat === cat));
+  const byId = new Map(saved.map(p => [p.id, p]));
+  return old.sourceIds.map(id => byId.get(id)).filter((p): p is Post => !!p);
+}
+
+export function newSources(summary: Pick<Digest, 'sourceIds' | 'picked'>, posts: Tagged[]) {
+  if (summary.picked) return 0;
   const had = new Set(summary.sourceIds);
   return posts.filter(p => !had.has(p.id)).length;
 }

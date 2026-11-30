@@ -2,12 +2,20 @@ import { backupModels } from '@/core';
 import { t } from './i18n';
 import { db, DEFAULTS, emit, status, ui } from './store';
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** An expected stop, not a bug: shown in the status bar and never sent as an error report. */
 export class Notice extends Error {
   constructor(message: string, readonly alert = false) { super(message); }
 }
+
+/** Stops the running action at a safe point when the user pressed Cancel. Work saved so far stays. */
+export const checkCancel = () => { if (ui.cancel?.signal.aborted) throw new Notice(t('cancelled')); };
+/** A wait that ends early on Cancel, so a pause between IG pages never holds the user up. */
+export const pause = (ms: number) => new Promise<void>(r => {
+  if (ui.cancel?.signal.aborted) return r();
+  const timer = setTimeout(r, ms);
+  ui.cancel?.signal.addEventListener('abort', () => { clearTimeout(timer); r(); }, { once: true });
+});
 
 type Failure = 'busy' | 'daily' | 'gone';
 type Attempt = { text: string } | { failed: Failure; code: number; msg: string };
@@ -66,13 +74,15 @@ async function tryModel(model: string, prompt: string, json: boolean, retryBusy:
       // A daily limit won't clear by waiting. Google marks it PerDay or asks for hours.
       if (/PerDay/i.test(body) || wait > 90) return { failed: 'daily', code, msg };
       if (attempt >= 3) return { failed: 'busy', code, msg };
-      status(t('rateLimited', Math.ceil(wait)));
-      await sleep(wait * 1000);
+      if (!ui.cancel?.signal.aborted) status(t('rateLimited', Math.ceil(wait)));
+      await pause(wait * 1000);
+      checkCancel();
       continue;
     }
     if (!code || code >= 500) {
       if (!retryBusy || attempt >= 1) return { failed: 'busy', code, msg };
-      await sleep(BUSY_RETRY_SECONDS * 1000);
+      await pause(BUSY_RETRY_SECONDS * 1000);
+      checkCancel();
       continue;
     }
     throw new Error(t('geminiFailed', code, msg));
@@ -86,8 +96,9 @@ export async function gemini(prompt: string, json: boolean, first: string): Prom
   let extended = false;
   for (let round = 0; round <= ALL_BUSY_WAITS.length; round++) {
     if (round) {
-      status(t('geminiBusy'));
-      await sleep(ALL_BUSY_WAITS[round - 1] * 1000);
+      if (!ui.cancel?.signal.aborted) status(t('geminiBusy'));
+      await pause(ALL_BUSY_WAITS[round - 1] * 1000);
+      checkCancel();
     }
     for (let i = 0; i < chain.length; i++) {
       const model = chain[i];

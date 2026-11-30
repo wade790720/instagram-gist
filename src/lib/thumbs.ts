@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Post } from '@/core';
 import { t } from './i18n';
-import { db, status, ui } from './store';
+import { db, progress, ui } from './store';
 
 const CACHE = 'thumbs';
 const key = (id: string) => `https://ig-sorter.invalid/thumb/${id}`;
@@ -10,11 +10,11 @@ const key = (id: string) => `https://ig-sorter.invalid/thumb/${id}`;
 export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: string) {
   const total = todo.length;
   let done = 0;
+  if (total) progress(0, t(label, 0, total));
   const lane = async () => {
-    for (let x; (x = todo.pop()) !== undefined; ) {
+    for (let x; !ui.cancel?.signal.aborted && (x = todo.pop()) !== undefined; ) {
       try { await job(x); } catch {}
-      ui.progress = ++done / total;
-      status(t(label, done, total));
+      progress(++done / total, t(label, done, total));
     }
   };
   await Promise.all(Array.from({ length: 12 }, lane));

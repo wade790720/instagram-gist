@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpRightFromSquare, BroomMotion, Sparkles, TrashBin } from '@gravity-ui/icons';
-import { modelOptions, type Lang, type ModelTier } from '@/core';
-import { clearAll, resortAll, saveSettings, tidyTopics } from '@/lib/actions';
+import { ArrowUpRightFromSquare, BroomMotion, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
+import { friendsLabel, groupCounts, modelOptions, type Lang, type ModelTier } from '@/core';
+import { addTopic, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, tidyTopics } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
-import { DEFAULTS, db, ui } from '@/lib/store';
+import { allItems, askConfirm, DEFAULTS, db, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
+import { TopicDot } from '@/components/TopicDot';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ReportProblem } from '@/components/ReportProblem';
@@ -57,6 +58,8 @@ export function SettingsView() {
         </Row>
       </Panel>
 
+      <TopicsPanel />
+
       <Panel title={t('sectionData')} help={t('lastSync', when(db.lastSync.saved), when(db.lastSync.following))}>
         <Row title={t('tidy')} help={t('tidyHelp')}>
           <Button variant="outline" disabled={ui.busy || !db.settings.apiKey} onClick={tidyTopics}><BroomMotion />{t('tidy')}</Button>
@@ -102,6 +105,56 @@ function Panel({ title, help, footer, children }: { title: string; help: string;
         {children}
         {footer && <footer className="flex items-center gap-2 border-t bg-muted/50 px-4 py-2.5">{footer}</footer>}
       </div>
+    </section>
+  );
+}
+
+// Renaming onto an existing topic merges the two, so that asks first. A rename that doesn't happen puts the old name back.
+async function commitRename(field: HTMLInputElement, from: string, topics: string[]) {
+  const to = field.value.trim();
+  const merge = to !== from && topics.includes(to);
+  const ok = to && to !== from && !ui.busy && (!merge || await askConfirm({ msg: t('mergeConfirm', from, to), ok: t('merge') }));
+  if (ok) await renameTopic(from, to);
+  else field.value = from;
+}
+
+function TopicsPanel() {
+  const counts = new Map(groupCounts(allItems()));
+  const friends = friendsLabel(db.settings.lang);
+  const topics = [...new Set([...counts.keys(), ...Object.keys(db.defs)])].filter(c => c !== friends);
+  const [name, setName] = useState('');
+  const [def, setDef] = useState('');
+  const add = () => { void addTopic(name, def); setName(''); setDef(''); };
+  return (
+    <section id="topics" className="scroll-mt-4">
+      <Panel title={t('sectionTopics')} help={t('sectionTopicsHelp')} footer={<>
+        <span className="min-w-0 flex-1 text-xs text-muted-foreground">{t('resortHint')}</span>
+        <Button variant="outline" aria-disabled={ui.busy || !db.settings.apiKey || undefined}
+          onClick={() => { if (!ui.busy && db.settings.apiKey) void resortAll(); }}><Sparkles />{t('recategorize')}</Button>
+      </>}>
+        {topics.map(c => (
+          <div key={c} className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+            <TopicDot cat={c} />
+            {/* key on the name: a rename remounts the field with the new value */}
+            <Input key={'n' + c} defaultValue={c} aria-label={t('topicName')} className="w-32"
+              onBlur={e => void commitRename(e.currentTarget, c, topics)}
+              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+            <span className="w-10 text-xs text-muted-foreground tabular-nums">{counts.get(c) ?? 0}</span>
+            <Input key={'d' + c} defaultValue={db.defs[c] ?? ''} placeholder={t('topicDefPlaceholder')} aria-label={t('topicDef', c)}
+              className="min-w-0 flex-1 basis-56" onBlur={e => { if (e.currentTarget.value.trim() !== (db.defs[c] ?? '')) void setTopicDef(c, e.currentTarget.value); }}
+              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+            <Button variant="ghost" size="icon" aria-label={t('deleteCatTitle', c)} aria-disabled={ui.busy || undefined}
+              onClick={() => void deleteTopic(c)} className="text-muted-foreground hover:text-destructive"><TrashBin /></Button>
+          </div>
+        ))}
+        <form className="flex flex-wrap items-center gap-2 px-4 py-2.5" onSubmit={e => { e.preventDefault(); add(); }}>
+          <span className="size-2" />
+          <Input value={name} onChange={e => setName(e.target.value)} placeholder={t('newTopicName')} aria-label={t('newTopicName')} className="w-32" />
+          <span className="w-10" />
+          <Input value={def} onChange={e => setDef(e.target.value)} placeholder={t('topicDefPlaceholder')} aria-label={t('topicDefNew')} className="min-w-0 flex-1 basis-56" />
+          <Button type="submit" variant="outline" aria-disabled={!name.trim() || undefined}><Plus />{t('addTopic')}</Button>
+        </form>
+      </Panel>
     </section>
   );
 }
