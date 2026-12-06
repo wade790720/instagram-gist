@@ -4,7 +4,7 @@ import * as Core from '@/core';
 import type { Post, User } from '@/core';
 import { hideClubHint, sync } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
-import { allItems, db, setView, ui } from '@/lib/store';
+import { allItems, db, followersKnown, setView, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ClubLink } from './ClubLink';
@@ -39,7 +39,7 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
       <SavedGrid posts={shown as Post[]} cats={cats} />
     </>
   );
-  const friends = tab === 'following' && cat === Core.friendsLabel(db.settings.lang);
+  const friends = tab === 'following' && followersKnown() && cat === Core.friendsLabel(db.settings.lang);
   const noBack = Core.noBackFriends(shown as User[], db.settings.lang);
   return (
     <>
@@ -80,7 +80,7 @@ function UserGrid({ users, cats, compact, friendsLabel }: { users: User[]; cats:
               {u.verified && <CircleCheckFill aria-label={t('verified')} className={cn('shrink-0 text-sky-600', compact ? 'size-3.5' : 'size-4')} />}
             </span>
             {!compact && <span className="w-full truncate text-xs text-muted-foreground">{u.name || ' '}</span>}
-            {u.cat === friendsLabel && !u.mutual && <span className="rounded-full bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}
+            {followersKnown() && u.cat === friendsLabel && !u.mutual && <span className="rounded-full bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}
             <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer" aria-label={`@${u.username}`} title={u.name ? `@${u.username} · ${u.name}` : `@${u.username}`}
               className={cn('absolute inset-0 z-10', compact ? 'rounded-lg' : 'rounded-xl')} />
             <div className={cn('relative z-20 w-full', compact ? 'mt-1.5' : 'mt-3')}><TopicPicker x={u} cats={cats} className="mx-auto" /></div>

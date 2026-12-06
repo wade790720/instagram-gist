@@ -6,7 +6,7 @@ vi.mock('./ig', () => ({
   dropReadings: async () => {},
   fromIg: async (kind: string, slim: (raw: object) => object) => {
     if (kind === 'followers') throw new Error('IG refused');
-    return { items: (kind === 'following' ? [{ pk: 1, username: 'a', full_name: 'A', is_private: true }] : []).map(slim), cut: false };
+    return { items: (kind === 'following' ? [{ pk: 1, username: 'a', full_name: 'A', is_private: true }] : []).map(slim), cut: false, uid: 'me' };
   },
 }));
 

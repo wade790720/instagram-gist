@@ -20,7 +20,8 @@ Object.assign(globalThis.chrome, {
     remove: async (id: number) => { closed.push(id); },
   },
   scripting: {
-    executeScript: async ({ args: [, next] }: { args: [string, string] }) => {
+    executeScript: async ({ args: [kind, next] }: { args: [string, string] }) => {
+      if (kind === 'me') return [{ result: { items: [], uid } }];
       const from = Number(next || 0);
       read.push(from);
       const told = answer(from, read.filter(x => x === from).length);
@@ -71,7 +72,7 @@ test('a finished read is not repeated until the caller drops it', async () => {
   assert.equal(read.length, 5);
 });
 
-test('a read is never continued for another account, with a position IG rejects, or after a day', async () => {
+test('a read is never continued for another account, with a position IG rejects, or after a week', async () => {
   const cutOff = async () => {
     await dropReadings();
     answer = from => (from === 6 ? { error: 'limited', items: [] } : undefined);
@@ -82,7 +83,7 @@ test('a read is never continued for another account, with a position IG rejects,
   await cutOff();
   uid = 'someone else';
   assert.deepEqual((await go()).ids, ALL);
-  assert.deepEqual(read, [6, 0, 2, 4, 6, 8]);
+  assert.deepEqual(read, [0, 2, 4, 6, 8]);
 
   await cutOff();
   answer = (from, nth) => (from === 6 && nth === 1 ? { error: 'HTTP 400', items: [] } : undefined);
@@ -90,10 +91,24 @@ test('a read is never continued for another account, with a position IG rejects,
 
   await cutOff();
   const now = Date.now();
-  vi.spyOn(Date, 'now').mockReturnValue(now + 25 * 36e5);
+  vi.spyOn(Date, 'now').mockReturnValue(now + 8 * 864e5);
   await go();
   vi.restoreAllMocks();
   assert.deepEqual(read, [0, 2, 4, 6, 8]);
+});
+
+test('a finished read is not handed to another account, and a switch in the middle starts over', async () => {
+  await go();
+  read.length = 0;
+  uid = 'someone else';
+  await go();
+  assert.equal(read.length, 5);
+
+  await dropReadings();
+  read.length = 0;
+  answer = (from, nth) => { if (from === 4 && nth === 1) uid = 'third'; return undefined; };
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, [0, 2, 4, 0, 2, 4, 6, 8]);
 });
 
 test('says when Instagram has more than was read', async () => {

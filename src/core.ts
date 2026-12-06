@@ -248,11 +248,12 @@ const SMALL = 5;
 /**
  * Topics the AI sorts into. Once anything is sorted, the user's own topics plus the ones they added in Settings;
  * before that, the starter list plus the added ones, so one added topic never replaces the whole starter list.
+ * `starters` keeps the starter list on offer even after something is sorted.
  */
-export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string) {
+export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string, starters = false) {
   const L = lang(l);
   const used = groupCounts(items).map(([c]) => c).filter(c => c !== L.friends);
-  return [...new Set([...(used.length ? used : [...L.topics, L.other]), ...Object.keys(defs)])];
+  return [...new Set([...used, ...(starters || !used.length ? [...L.topics, L.other] : []), ...Object.keys(defs)])];
 }
 
 /** `keep` names topics the user set up in Settings; they are never merged away for being small. */

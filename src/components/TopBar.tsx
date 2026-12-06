@@ -4,7 +4,7 @@ import { Popover as PopoverPrimitive } from 'radix-ui';
 import * as Core from '@/core';
 import { deleteTopic, digestPicked, sortRest, sync } from '@/lib/actions';
 import { t } from '@/lib/i18n';
-import { db, emit, save, setView, ui, type Tab } from '@/lib/store';
+import { db, emit, followersKnown, save, setView, ui, type Tab } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -72,7 +72,7 @@ export function ContextBar() {
   if (tab === 'saved' && ui.picked) return <PickBar />;
   const untagged = list.filter(x => !x.cat).length;
   // The friends topic has its own filter for these.
-  const noBack = tab === 'following' && cat !== Core.friendsLabel(db.settings.lang) ? Core.noBackFriends(db.following, db.settings.lang).length : 0;
+  const noBack = tab === 'following' && followersKnown() && cat !== Core.friendsLabel(db.settings.lang) ? Core.noBackFriends(db.following, db.settings.lang).length : 0;
 
   return (
     <div className="flex shrink-0 items-center gap-2 px-8 pt-5 pb-4 max-lg:flex-wrap max-md:px-4">

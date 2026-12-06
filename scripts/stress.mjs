@@ -1,5 +1,5 @@
 // Stress test: the built extension in a real Chromium against a fake Instagram and Gemini.
-//   npm run build && node scripts/stress.mjs [clean|faults|upgrade|all]     (default: all)
+//   npm run build && node scripts/stress.mjs [clean|faults|limits|upgrade|all]     (default: all)
 // Every host name resolves to the fake server, so no real account or quota is touched.
 // Waits run SPEED times faster than real (default 60). SPEED=1 runs in real time, about 25 minutes, with the app's tab in the background.
 // PRIVATE_EVERY=1 makes every follow private, the most AI calls one sync can need.
@@ -55,7 +55,7 @@ function handle(req, res) {
   world.reads.push({ kind, from, fault });
   if (fault === 'drop') return req.socket.destroy();
   if (fault) return json({ message: 'fault' }, fault);
-  const size = { saved: SAVED, following: FOLLOWS, followers: FOLLOWERS }[kind];
+  const size = { saved: SAVED, following: world.given ?? FOLLOWS, followers: FOLLOWERS }[kind];
   const ids = Array.from({ length: Math.min(PAGE, size - from) }, (_, i) => from + i);
   const next = from + PAGE < size ? { next_max_id: String(from + PAGE) } : {};
   json(kind === 'saved' ? { items: ids.map(post), ...next } : { users: ids.map(i => user(kind === 'followers' ? i * 3 : i)), ...next });
@@ -65,6 +65,7 @@ function ai(req, url, json) {
   if (!url.pathname.includes(':generateContent')) return json({ models: [] });
   let body = '';
   req.on('data', d => { body += d; }).on('end', () => {
+    if (world.quota <= 0) world.aiRefused++;
     if (world.quota <= 0) return json({ error: { message: 'Quota exceeded: GenerateRequestsPerDayPerProjectPerModel' } }, 429);
     world.quota--;
     world.ai++;
@@ -153,7 +154,7 @@ async function browser() {
 
 let failed = 0;
 const check = (ok, what, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail === '' ? '' : `  (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`); };
-const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined }, patch);
+const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined }, patch);
 
 async function clean() {
   console.log(`\n== clean: ${FOLLOWS} follows, ${SAVED} saved, waits x${SPEED} faster ==`);
@@ -239,6 +240,31 @@ async function faults() {
   await b.close();
 }
 
+async function limits() {
+  console.log('\n== limits: no AI quota from the start, follower list refused, then a short follow list ==');
+  reset({ quota: 0, fault: kind => (kind === 'followers' ? 429 : null) });
+  const b = await browser();
+  await b.press();
+  await b.settle();
+  let s = await b.state();
+  check(world.aiRefused > 0 && s.unique === FOLLOWS && s.saved === SAVED, 'with no AI quota and no followers, every follow and post is still stored', [s.unique, s.saved]);
+  const mark = world.reads.length;
+  Object.assign(world, { quota: Infinity, fault: () => null });
+  await b.open();
+  await b.press();
+  await b.settle();
+  s = await b.state();
+  check(!world.reads.slice(mark).some(r => r.kind === 'following') && s.mutual > 0 && s.unsorted === 0, 'the next sync reads only the followers and sorts everything', [s.mutual, s.unsorted]);
+  world.given = Math.round(FOLLOWS * 0.6);
+  await b.evaluate(`const { lastSync } = await chrome.storage.local.get('lastSync'); await chrome.storage.local.set({ lastSync: { ...lastSync, following: 1 } });`);
+  await b.open();
+  await b.press();
+  await b.settle();
+  s = await b.state();
+  check(s.unique === FOLLOWS && s.unsorted === 0, 'a list Instagram cuts short drops nobody', s.unique);
+  await b.close();
+}
+
 async function upgrade() {
   console.log(`
 == upgrade: ${FOLLOWS} avatars stored the old way ==`);
@@ -258,6 +284,7 @@ async function upgrade() {
 try {
   if (which === 'all' || which === 'clean') await clean();
   if (which === 'all' || which === 'faults') await faults();
+  if (which === 'all' || which === 'limits') await limits();
   if (which === 'all' || which === 'upgrade') await upgrade();
 } catch (e) { failed++; console.error('FAIL  crashed:', e); }
 server.closeAllConnections();

@@ -10,6 +10,7 @@ vi.mock('./ig', () => ({
   fromIg: async (kind: string, slim: (raw: object) => object) => ({
     items: (kind === 'saved' ? [] : kind === 'following' ? [1, 2] : followers.read).map(friend).map(slim),
     cut: kind === 'followers' && followers.cut,
+    uid: 'me',
   }),
 }));
 let quotaOut = false;

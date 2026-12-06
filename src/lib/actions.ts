@@ -67,21 +67,33 @@ async function syncFollows() {
   progress('busy', t('syncingFollowing', 0, '…'));
   const following = await fromIg('following', Core.slimUser, [], FOLLOW_PAGES, listProgress('syncingFollowing'));
   const n = following.items.length;
-  // A list well short of IG's own count, or under half the stored one, usually means IG cut paging short, not a
-  // mass unfollow. Refuse it once; the same short count on the next Sync is accepted as real.
-  const short = n < db.following.length / 2 || (following.cut && n < db.following.length);
-  if (short && db.shortFollowing !== n) {
+  // Under half the stored list usually means IG cut paging short, not a mass unfollow.
+  // Refuse it once; the same short count on the next Sync is accepted as real.
+  if (!following.cut && n < db.following.length / 2 && db.shortFollowing !== n) {
     db.shortFollowing = n;
     await save();
     await dropReadings('following');
     throw new Notice(t('followingShrank', n, db.following.length));
   }
+  // IG says there are more accounts than it sent: add these, and drop nobody.
+  const merged = () => (following.cut ? Core.mergeById : Core.keepCats)(following.items, db.following);
   // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
   // shortcut: about 1000 followers read; past that, some mutual friends show as not following back, and the list says so.
   progress('busy', t('syncingFollowers', 0, '…'));
-  const followers = await fromIg('followers', (u: Parameters<typeof Core.idOf>[0]) => ({ id: Core.idOf(u) }), [], FOLLOWER_PAGES, listProgress('syncingFollowers'));
+  let followers: Awaited<ReturnType<typeof fromIg<Parameters<typeof Core.idOf>[0], { id: string }>>>;
+  try {
+    followers = await fromIg('followers', (u: Parameters<typeof Core.idOf>[0]) => ({ id: Core.idOf(u) }), [], FOLLOWER_PAGES, listProgress('syncingFollowers'));
+  } catch (e) {
+    // Nothing stored yet, so there are no flags to protect: show the accounts now. The next sync only needs the followers.
+    if (!db.following.length) { db.following = merged(); await save(); }
+    throw e;
+  }
+  if (followers.uid !== following.uid) {
+    await dropReadings('following', 'followers');
+    throw new Notice(t('accountChanged'), true);
+  }
   delete db.shortFollowing;
-  const fresh = Core.keepCats(following.items, db.following);
+  const fresh = merged();
   Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang);
   db.following = fresh;
   Object.assign(db.lastSync, { following: Date.now(), followersCut: followers.cut });
@@ -91,6 +103,8 @@ async function syncFollows() {
 }
 
 export const sync = () => run(async () => {
+  // A handful of saved posts must not decide the topics for thousands of follows.
+  const starters = !db.following.some(u => u.cat);
   // ponytail: 50 pages caps the first import (~1000 posts) for good: later syncs stop at the
   // first known post, so older posts are never reached.
   progress('busy', t('syncingSaved', 0));
@@ -107,14 +121,14 @@ export const sync = () => run(async () => {
     if (db.settings.apiKey && db.saved.some(x => !x.cat)) {
       await downloadImages();
       // Out of quota here must not stop the Instagram read; the sort at the end reports it.
-      await categorize().catch(() => {});
+      await categorize(starters, false).catch(() => {});
       checkCancel();
     }
     await syncFollows();
   }
   await downloadImages();
   if (!db.settings.apiKey) return status(t('needKey'));
-  await categorize();
+  await categorize(starters);
   // Once per follow-list read. Stored, not a local flag: a sync that fails after the read still pops up on the next one.
   if (db.lastSync.noBackShown !== db.lastSync.following && Core.noBackFriends(db.following, db.settings.lang).length) {
     ui.noBackOpen = true;
@@ -124,9 +138,9 @@ export const sync = () => run(async () => {
   status(t('synced', new Date().toLocaleTimeString()));
 });
 
-export async function categorize() {
+export async function categorize(starters = false, mergeSmall = true) {
   const first = !allItems().some(x => x.cat);
-  const cats = () => Core.sortTopics(allItems(), db.defs, db.settings.lang);
+  const cats = () => Core.sortTopics(allItems(), db.defs, db.settings.lang, starters);
   const candidates = Core.friendCandidates(db.following);
   for (let i = 0; i < candidates.length; i += FRIEND_CHECKS_PER_CALL) {
     checkCancel();
@@ -154,7 +168,7 @@ export async function categorize() {
 
   // ponytail: asks again on every run while a small topic has no similar big one; cheap on the lite model.
   const { small, big } = Core.smallTopics(allItems(), db.settings.lang, Object.keys(db.defs));
-  if (!small.length) return;
+  if (!small.length || !mergeSmall) return;
   status(t('mergingSmall', small.length));
   const map = Core.parseJson(await gemini(Core.mergePrompt(small, big, db.settings.lang), true, db.settings.model));
   Core.mergeSmall(allItems(), db.summaries, map, big);
@@ -398,6 +412,7 @@ export async function clearAll() {
   if (ui.busy || !(await askConfirm({ msg: t('confirmClear'), ok: t('clearData'), danger: true })) || ui.busy) return;
   Object.assign(db, { following: [] as User[], saved: [] as Post[], summaries: {}, lastSync: {}, defs: {} });
   await dropReadings();
+  await chrome.storage.local.remove(['avatars']);
   await clearThumbs();
   await save();
   emit();

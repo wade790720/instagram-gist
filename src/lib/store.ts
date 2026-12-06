@@ -96,6 +96,8 @@ export const progress = (p: number | 'busy', msg: string) => {
   if (!ui.cancel?.signal.aborted) status(msg);
   else emit();
 };
+/** Until a follower list has been read, nobody can be called out for not following back. */
+export const followersKnown = () => !!db.lastSync.following;
 export const allItems = () => [...db.following, ...db.saved];
 
 // Not confirm/prompt: a missed import would still compile and open the browser's own dialog.

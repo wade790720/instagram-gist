@@ -59,7 +59,7 @@ async function tryModel(model: string, prompt: string, json: boolean, retryBusy:
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': db.settings.apiKey },
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json', temperature: 0 } : {} }),
         // Ends on Stop, and on a connection left hanging by a sleeping computer.
-        signal: AbortSignal.any([AbortSignal.timeout(5 * 60_000), ...(ui.cancel ? [ui.cancel.signal] : [])]),
+        signal: AbortSignal.any([AbortSignal.timeout(3 * 60_000), ...(ui.cancel ? [ui.cancel.signal] : [])]),
       });
       body = await r.text();
       code = r.status;
@@ -142,7 +142,7 @@ export async function keyProblem(key: string): Promise<string | null> {
 // Free to call, like keyProblem. An empty list (offline, bad key) leaves only the saved choices.
 export async function listModels(key: string): Promise<string[]> {
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20_000) });
     if (!r.ok) return [];
     const { models = [] } = await r.json() as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
     return models.filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name);

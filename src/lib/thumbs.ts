@@ -44,7 +44,7 @@ export async function imageJobs() {
 /** Avatars used to sit in one storage entry that every page open read whole: 79 MB for 7,500 follows. */
 export async function moveAvatars(old: Record<string, string>) {
   const cache = await caches.open(CACHE);
-  for (const [name, data] of Object.entries(old)) await cache.put(avatarKey(name), await fetch(data)).catch(() => {});
+  for (const [name, data] of Object.entries(old)) try { await cache.put(avatarKey(name), await fetch(data)); } catch { /* one bad picture must not block the rest */ }
   await chrome.storage.local.remove(['avatars']);
   ui.thumbsVersion++;
   emit();
