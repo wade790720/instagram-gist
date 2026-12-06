@@ -12,7 +12,8 @@ vi.mock('./ig', () => ({
     return { items: ids.map(pk => slim({ pk, username: 'u' + pk })), cut: kind === 'following' && ig.cut, uid: kind === 'followers' ? ig.followersUid : 'me' };
   },
 }));
-vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), gemini: async () => '{}' }));
+vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), gemini: async (prompt: string) => { prompts.push(prompt); return '{}'; } }));
+const prompts: string[] = [];
 const { sync } = await import('./actions');
 const { db } = await import('./store');
 const ids = () => db.following.map(u => Number(u.id)).sort((a, b) => a - b);
@@ -47,4 +48,16 @@ test('follows of one account are never matched with followers of another', async
   start({ following: [7], followersUid: 'someone else' }, [1]);
   await sync();
   assert.deepEqual(ids(), [1]);
+});
+
+test('a few sorted posts do not narrow the topics for follows, even a day after the quota ran out', async () => {
+  start({ following: [1, 2] });
+  db.saved = [{ id: 'p', code: 'c', user: 'u', caption: '', alt: '', type: 'image', takenAt: 0, pic: '', thumb: '', cat: '美食' }];
+  db.following = [{ id: '9', username: 'f', name: '', private: true, verified: false, mutual: true, pic: '', cat: '好友' }];
+  db.lastSync.following = Date.now();
+  db.following.push({ id: '1', username: 'x', name: '', private: false, verified: false, mutual: false, pic: '' });
+  db.settings = { ...db.settings, apiKey: 'k', lang: 'zh' };
+  prompts.length = 0;
+  await sync();
+  assert.ok(prompts.some(p => p.includes('@x') && p.includes('美食') && p.includes('設計')));
 });

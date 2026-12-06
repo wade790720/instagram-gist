@@ -8,6 +8,7 @@ vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()
 type Page = { items: { pk: number }[]; next?: string; total?: number; uid?: string; error?: string };
 let answer: (from: number, nth: number) => Page | null | undefined;
 let uid = 'me';
+let deaf = false;
 const read: number[] = [];
 const closed: number[] = [];
 Object.assign(globalThis.chrome, {
@@ -21,7 +22,7 @@ Object.assign(globalThis.chrome, {
   },
   scripting: {
     executeScript: async ({ args: [kind, next] }: { args: [string, string] }) => {
-      if (kind === 'me') return [{ result: { items: [], uid } }];
+      if (kind === 'me') return [{ result: deaf ? null : { items: [], uid } }];
       const from = Number(next || 0);
       read.push(from);
       const told = answer(from, read.filter(x => x === from).length);
@@ -36,7 +37,7 @@ const go = async (known: string[] = [], maxPages = 40) => {
   return { ids: r.items.map(x => Number(x.id)), cut: r.cut, seen };
 };
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-beforeEach(async () => { await dropReadings(); answer = () => undefined; uid = 'me'; read.length = closed.length = 0; });
+beforeEach(async () => { await dropReadings(); answer = () => undefined; uid = 'me'; deaf = false; read.length = closed.length = 0; });
 
 test('stops at the first known account and closes the tab it opened', async () => {
   assert.deepEqual((await go(['4'])).ids, [1, 2, 3]);
@@ -111,6 +112,21 @@ test('a finished read is not handed to another account, and a switch in the midd
   assert.deepEqual(read, [0, 2, 4, 0, 2, 4, 6, 8]);
 });
 
+test('a tab that does not answer the account check costs no progress', async () => {
+  answer = from => (from === 6 ? { error: 'limited', items: [] } : undefined);
+  await assert.rejects(go);
+  answer = () => undefined;
+  read.length = 0;
+  deaf = true;
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, [6, 8]);
+  await assert.rejects(go, 'a complete list is not used without knowing whose it is');
+  deaf = false;
+  read.length = 0;
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, [], 'and it is still there');
+});
+
 test('says when Instagram has more than was read', async () => {
   assert.equal((await go()).cut, false);
   await dropReadings();
@@ -118,4 +134,7 @@ test('says when Instagram has more than was read', async () => {
   await dropReadings();
   answer = from => (from === 2 ? { items: [{ pk: 3 }], uid, total: 10 } : undefined);
   assert.equal((await go()).cut, true, 'IG ended the list early');
+  await dropReadings();
+  answer = from => (from === 6 ? { items: [{ pk: 7 }], uid, total: 10 } : undefined);
+  assert.equal((await go()).cut, false, 'a few deactivated accounts are normal');
 });

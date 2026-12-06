@@ -103,8 +103,6 @@ async function syncFollows() {
 }
 
 export const sync = () => run(async () => {
-  // A handful of saved posts must not decide the topics for thousands of follows.
-  const starters = !db.following.some(u => u.cat);
   // ponytail: 50 pages caps the first import (~1000 posts) for good: later syncs stop at the
   // first known post, so older posts are never reached.
   progress('busy', t('syncingSaved', 0));
@@ -121,14 +119,14 @@ export const sync = () => run(async () => {
     if (db.settings.apiKey && db.saved.some(x => !x.cat)) {
       await downloadImages();
       // Out of quota here must not stop the Instagram read; the sort at the end reports it.
-      await categorize(starters, false).catch(() => {});
+      await categorize(false).catch(() => {});
       checkCancel();
     }
     await syncFollows();
   }
   await downloadImages();
   if (!db.settings.apiKey) return status(t('needKey'));
-  await categorize(starters);
+  await categorize();
   // Once per follow-list read. Stored, not a local flag: a sync that fails after the read still pops up on the next one.
   if (db.lastSync.noBackShown !== db.lastSync.following && Core.noBackFriends(db.following, db.settings.lang).length) {
     ui.noBackOpen = true;
@@ -138,9 +136,8 @@ export const sync = () => run(async () => {
   status(t('synced', new Date().toLocaleTimeString()));
 });
 
-export async function categorize(starters = false, mergeSmall = true) {
+export async function categorize(mergeSmall = true) {
   const first = !allItems().some(x => x.cat);
-  const cats = () => Core.sortTopics(allItems(), db.defs, db.settings.lang, starters);
   const candidates = Core.friendCandidates(db.following);
   for (let i = 0; i < candidates.length; i += FRIEND_CHECKS_PER_CALL) {
     checkCancel();
@@ -152,11 +149,13 @@ export async function categorize(starters = false, mergeSmall = true) {
   }
   for (const [list, size] of [[db.following, FOLLOWS_PER_CALL], [db.saved, POSTS_PER_CALL]] as [Item[], number][]) {
     const todo = list.filter(x => !x.cat);
+    // A handful of saved posts must not decide the topics for thousands of follows.
+    const starters = list === db.following && !list.some(u => u.cat && u.cat !== Core.friendsLabel(db.settings.lang));
     for (let i = 0; i < todo.length; i += size) {
       checkCancel();
       progress(i / todo.length, t('categorizing', i, todo.length));
       const batch = todo.slice(i, i + size);
-      const known = cats();
+      const known = Core.sortTopics(allItems(), db.defs, db.settings.lang, starters);
       const answer = Core.parseJson(await gemini(Core.categorizePrompt(batch, known, db.settings.lang, db.defs), true, db.settings.model));
       Core.applyCategories(batch, answer, known, db.settings.lang);
       db.onboarded = true;

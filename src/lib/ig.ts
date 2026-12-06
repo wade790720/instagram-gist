@@ -76,7 +76,6 @@ const RETRY_SECONDS = [10, 30, 60];
 const REST_EVERY = 50;
 
 async function keep(kind: Kind, r: Reading<unknown>) {
-  r.updatedAt = Date.now();
   await chrome.storage.local.set({ [keyOf(kind)]: r });
   if (kind === 'following') ui.unfinished = { n: r.items.length, total: r.total };
 }
@@ -108,7 +107,13 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
   let resumed = r.pages > 0;
   let tab = await igTab();
   try {
-    if (resumed && (await inject(tab, 'me', ''))?.uid !== r.uid) { r = blank(); resumed = false; }
+    if (resumed) {
+      const me = await inject(tab, 'me', '');
+      checkCancel();
+      // No answer proves nothing, so progress stays and each page checks the account. A complete list has no page left to check.
+      if (!me?.uid && (r.done || r.pages >= maxPages)) throw new Error(t(me ? 'loginFirst' : 'igFailed'));
+      if (me?.uid && me.uid !== r.uid) { r = blank(); resumed = false; }
+    }
     if (resumed) onPage(r.items.length, r.total, r.pages / maxPages, true);
     for (let tries = 0; !r.done && r.pages < maxPages;) {
       checkCancel();
@@ -124,8 +129,12 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
         if (tries === RETRY_SECONDS.length) throw new Error(page ? t('igRefused', page.error!) : t('igFailed'));
         await pause(RETRY_SECONDS[tries++] * 1000);
         checkCancel();
-        // The replacement may be the user's own tab, which must never be closed.
         const fresh = await igTab();
+        // Ours is closed only while it still shows Instagram: the user may have taken it over for something else.
+        if (tab.created && fresh.id !== tab.id) {
+          const old = tab.id;
+          chrome.tabs.get(old).then(x => { if (x.url?.startsWith('https://www.instagram.com/')) return chrome.tabs.remove(old); }).catch(() => {});
+        }
         tab = { id: fresh.id, created: fresh.created || (fresh.id === tab.id && tab.created) };
         continue;
       }
@@ -137,6 +146,7 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
       const stop = batch.findIndex(x => seen.has(x.id));
       r.items.push(...(stop < 0 ? batch : batch.slice(0, stop)));
       r.uid = page.uid!;
+      r.updatedAt = Date.now();
       r.total ??= page.total;
       r.pages++;
       r.done = stop >= 0 || !page.next || page.next === r.next;
@@ -154,5 +164,5 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
   }
   const items = uniqById(r.items);
   // IG's count includes deactivated accounts, so a small gap is normal.
-  return { items, total: r.total, uid: r.uid, cut: !r.done || (!!r.total && items.length < r.total * 0.95) };
+  return { items, total: r.total, uid: r.uid, cut: !r.done || (!!r.total && r.total - items.length > Math.max(5, r.total * 0.05)) };
 }
