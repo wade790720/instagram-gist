@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, LayoutCells, LayoutCellsLarge, Magnifier, Pencil, Sparkles, SquareCheck, Tags, TrashBin } from '@gravity-ui/icons';
+import { ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, HeartCrack, LayoutCells, LayoutCellsLarge, Magnifier, Pencil, Sparkles, SquareCheck, Tags, TrashBin } from '@gravity-ui/icons';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import * as Core from '@/core';
 import { deleteTopic, digestPicked, sortRest, sync } from '@/lib/actions';
@@ -71,14 +71,17 @@ export function ContextBar() {
   if (!list?.length) return null;
   if (tab === 'saved' && ui.picked) return <PickBar />;
   const untagged = list.filter(x => !x.cat).length;
+  // The friends topic has its own filter for these.
+  const noBack = tab === 'following' && cat !== Core.friendsLabel(db.settings.lang) ? Core.noBackFriends(db.following, db.settings.lang).length : 0;
 
   return (
-    <div className="flex shrink-0 items-center gap-2 px-8 pt-5 pb-4 max-md:px-4">
+    <div className="flex shrink-0 items-center gap-2 px-8 pt-5 pb-4 max-lg:flex-wrap max-md:px-4">
       {editing && cat
         ? <div className="w-64"><TopicInput cat={cat} done={() => setEditing(false)} /></div>
         : <TopicChips list={list} />}
       {cat && !editing && <TopicMenu cat={cat} onEdit={() => setEditing(true)} />}
       {editing && <span className="flex-1" />}
+      {noBack > 0 && <Button variant="outline" onClick={() => { ui.noBackOpen = true; emit(); }}><HeartCrack />{t('noBackButton', noBack)}</Button>}
       {untagged > 0 && onboarded() && (
         <Button variant="outline" aria-disabled={ui.busy} onClick={sortRest}><Sparkles />{t('sortRest', untagged)}</Button>
       )}
@@ -164,7 +167,7 @@ function TopicChips({ list }: { list: Core.Item[] }) {
 
   const more = ordered.length - fit;
   return (
-    <div ref={row} className="relative flex min-w-0 flex-1 items-center overflow-hidden py-px" style={{ gap: GAP }}>
+    <div ref={row} className="relative flex min-w-0 flex-1 items-center overflow-hidden py-px max-lg:basis-full" style={{ gap: GAP }}>
       <button data-all onClick={() => setView({ cat: '' })} aria-current={!cat || undefined} className={cn(chip, !cat ? chipOn : chipOff)}>
         {t('all')}<span className="text-xs tabular-nums text-muted-foreground">{list.length}</span>
       </button>

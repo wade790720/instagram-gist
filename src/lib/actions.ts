@@ -70,11 +70,18 @@ export const sync = () => run(async () => {
     // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
     // shortcut: 40 pages x 25 = 1000 followers read; past that, some mutual friends show as not following back.
     progress('busy', t('syncingFollowers', 0, '…'));
-    const followers = await fromIg<Parameters<typeof Core.slimUser>[0]>('followers', [], 40, listProgress('syncingFollowers'));
+    const report = listProgress('syncingFollowers');
+    let followersCut = false;
+    const followers = await fromIg<Parameters<typeof Core.slimUser>[0]>('followers', [], 40, (n, total, capShare) => {
+      // IG's count includes deactivated accounts, so a small gap is normal.
+      followersCut = capShare === 1 || (!!total && n < total * 0.9);
+      report(n, total, capShare);
+    });
     const fresh = Core.keepCats(following.map(Core.slimUser), db.following);
     Core.markFriends(fresh, new Set(followers.map(u => Core.slimUser(u).id)), db.settings.lang);
     db.following = fresh;
     db.lastSync.following = Date.now();
+    db.lastSync.followersCut = followersCut;
   }
   await save();
   const avatarJobs = avatarDownloads();
@@ -86,6 +93,12 @@ export const sync = () => run(async () => {
   checkCancel();
   if (!db.settings.apiKey) return status(t('needKey'));
   await categorize();
+  // Once per follow-list read. Stored, not a local flag: a sync that fails after the read still pops up on the next one.
+  if (db.lastSync.noBackShown !== db.lastSync.following && Core.noBackFriends(db.following, db.settings.lang).length) {
+    ui.noBackOpen = true;
+    db.lastSync.noBackShown = db.lastSync.following;
+    await save();
+  }
   status(t('synced', new Date().toLocaleTimeString()));
 });
 

@@ -87,6 +87,7 @@ export const slimUser = (u: IgUser): User =>
   ({ id: idOf(u), username: u.username, name: u.full_name || '', private: !!u.is_private, verified: !!u.is_verified, mutual: false, pic: u.profile_pic_url || '' });
 
 export const friendsLabel = (l: string) => lang(l).friends;
+export const noBackFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual);
 
 // Mutual and private is a friend outright. One signal alone also fits shops and creators, so the model checks those.
 const isFriend = (u: User) => !u.verified && ((u.mutual && u.private) || (u.kind === 'person' && (u.mutual || u.private)));

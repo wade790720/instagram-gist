@@ -40,7 +40,7 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
     </>
   );
   const friends = tab === 'following' && cat === Core.friendsLabel(db.settings.lang);
-  const noBack = friends ? (shown as User[]).filter(u => !u.mutual) : [];
+  const noBack = Core.noBackFriends(shown as User[], db.settings.lang);
   return (
     <>
       {club}

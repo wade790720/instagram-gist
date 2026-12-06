@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp } from '@gravity-ui/icons';
-import { groupCounts } from '@/core';
+import { groupCounts, noBackFriends } from '@/core';
 import { applyTidy, cancelRun } from '@/lib/actions';
-import { t } from '@/lib/i18n';
+import { t, when } from '@/lib/i18n';
 import { refreshModels } from '@/lib/gemini';
 import { allItems, db, emit, ui, useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DigestsView } from './components/Digests';
+import { Avatar } from './components/ItemParts';
 import { ListView } from './components/ListView';
 import { SettingsView } from './components/SettingsView';
 import { ContextBar, TopBar } from './components/TopBar';
@@ -49,6 +50,7 @@ export function App() {
       </div>
       <AskDialog />
       <TidyDialog />
+      <NoBackDialog />
     </TooltipProvider>
   );
 }
@@ -139,6 +141,35 @@ function TidyDialog() {
           <AlertDialogCancel onClick={close}>{t('cancel')}</AlertDialogCancel>
           <AlertDialogAction onClick={() => plan && applyTidy(merges, plan.defs)}>{t('tidyApply')}</AlertDialogAction>
         </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function NoBackDialog() {
+  const list = noBackFriends(db.following, db.settings.lang);
+  return (
+    <AlertDialog open={ui.noBackOpen} onOpenChange={o => { ui.noBackOpen = o; emit(); }}>
+      <AlertDialogContent className="flex max-h-[85dvh] flex-col">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-base font-semibold">{t('noBackTitle', list.length)}</AlertDialogTitle>
+          <AlertDialogDescription>{t('noBackHelp', when(db.lastSync.following))}{db.lastSync.followersCut && ` ${t('noBackCut')}`}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul className="scroll-fade -mx-3 flex min-h-0 flex-col overflow-y-auto overscroll-contain">
+          {list.map(u => (
+            <li key={u.id}>
+              <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer"
+                className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-row-hover focus-visible:outline-offset-[-2px]">
+                <Avatar name={u.username} className="size-9" />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className="block text-sm font-medium">@{u.username}</span>
+                  {u.name && <span className="block text-xs text-muted-foreground">{u.name}</span>}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <AlertDialogFooter><AlertDialogCancel>{t('close')}</AlertDialogCancel></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );

@@ -10,7 +10,9 @@ export interface DB {
   saved: Post[];
   summaries: Summaries;
   settings: Settings;
-  lastSync: { saved?: number; following?: number };
+  /** followersCut: the follower list was not read to the end, so some friends may wrongly show as not following back.
+   *  noBackShown: the `following` time whose not-following-back list already popped up. */
+  lastSync: { saved?: number; following?: number; followersCut?: boolean; noBackShown?: number };
   defs: Record<string, string>;
   clubHint?: boolean;
   onboarded?: boolean;
@@ -50,6 +52,7 @@ export const ui = {
   models: [] as string[],
   opened: new Set<string>(),
   ask: null as Ask | null,
+  noBackOpen: false,
   tidy: null as null | { merges: [string, string][]; defs: Record<string, string> },
   thumbsVersion: 0,
 };
