@@ -63,8 +63,8 @@ const LANGS = {
 const lang = (l: string) => LANGS[l as Lang] || LANGS.en;
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s);
 // Media pk (~3e18) is above 2^53 and loses digits as a JSON number; the string `id`
-// ("<pk>_<owner>") does not. igFetch in lib/ig.ts must use the same rule.
-const idOf = (x: { id?: string; pk?: number | string }) => String(x.id ?? x.pk).split('_')[0];
+// ("<pk>_<owner>") does not.
+export const idOf = (x: { id?: string; pk?: number | string }) => String(x.id ?? x.pk).split('_')[0];
 
 export const isUser = (x: Item): x is User => (x as User).username !== undefined;
 
@@ -136,7 +136,7 @@ export function applyFriendCheck(batch: User[], map: Record<string, unknown>, l:
 }
 
 // IG's list paging can repeat an account or post across pages. First copy wins, order kept.
-export const uniqById = <T extends Tagged>(xs: T[]): T[] => {
+export const uniqById = <T extends { id: string }>(xs: T[]): T[] => {
   const seen = new Set<string>();
   return xs.filter(x => !seen.has(x.id) && !!seen.add(x.id));
 };

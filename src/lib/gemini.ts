@@ -2,7 +2,6 @@ import { backupModels } from '@/core';
 import { t } from './i18n';
 import { db, DEFAULTS, emit, status, ui } from './store';
 
-
 /** An expected stop, not a bug: shown in the status bar and never sent as an error report. */
 export class Notice extends Error {
   constructor(message: string, readonly alert = false) { super(message); }
@@ -52,17 +51,20 @@ function modelChain(first: string) {
 
 async function tryModel(model: string, prompt: string, json: boolean, retryBusy: boolean): Promise<Attempt> {
   for (let attempt = 0; ; attempt++) {
-    let r: Response | null = null;
+    let code = 0;
+    let body = '';
     try {
-      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': db.settings.apiKey },
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json', temperature: 0 } : {} }),
+        // Ends on Stop, and on a connection left hanging by a sleeping computer.
+        signal: AbortSignal.any([AbortSignal.timeout(5 * 60_000), ...(ui.cancel ? [ui.cancel.signal] : [])]),
       });
-    } catch {}
-    if (r?.ok) return { text: ((await r.json()).candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('') };
-    const code = r?.status ?? 0;
-    const body = r ? await r.text() : '';
+      body = await r.text();
+      code = r.status;
+      if (r.ok) return { text: (JSON.parse(body).candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('') };
+    } catch { checkCancel(); code = 0; }
     // Google's own message: names a retired model's replacement, or which limit was hit.
     let msg = body.slice(0, 300);
     try { msg = JSON.parse(body).error.message || msg; } catch {}

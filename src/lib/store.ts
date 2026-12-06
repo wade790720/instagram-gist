@@ -37,7 +37,6 @@ export const uiLang = (): Lang => (chrome.i18n.getUILanguage().startsWith('zh') 
 // ponytail: one mutable store plus a version counter, same model as the old app.js (mutate, then
 // emit). Components re-render on every emit; the lists are small enough that this never shows.
 export const db: DB = { following: [], saved: [], summaries: {}, settings: { ...DEFAULTS, lang: 'en' }, lastSync: {}, defs: {} };
-export const avatars: Record<string, string> = {};
 export const ui = {
   view: { tab: 'saved' as Tab, cat: '', q: '' },
   busy: false,
@@ -46,6 +45,10 @@ export const ui = {
   progress: null as null | 'busy' | number,
   /** When the current progress run started, for the time-left estimate. */
   phaseAt: 0,
+  /** Where that run started: above 0 when it continues an earlier one. */
+  phaseFrom: 0,
+  /** A follow-list read that stopped part way; the next sync continues it. */
+  unfinished: null as null | { n: number; total?: number },
   cancel: null as AbortController | null,
   /** Saved posts ticked for a digest of just those posts; null when not picking. */
   picked: null as Set<string> | null,
@@ -88,7 +91,7 @@ export const setView = (v: Partial<typeof ui.view>) => {
  */
 export const progress = (p: number | 'busy', msg: string) => {
   const prev = ui.progress;
-  if (p === 'busy' || p === 0 || typeof prev !== 'number' && prev !== 'busy' || typeof prev === 'number' && p < prev) ui.phaseAt = Date.now();
+  if (p === 'busy' || p === 0 || typeof prev !== 'number' && prev !== 'busy' || typeof prev === 'number' && p < prev) Object.assign(ui, { phaseAt: Date.now(), phaseFrom: 0 });
   ui.progress = p;
   if (!ui.cancel?.signal.aborted) status(msg);
   else emit();

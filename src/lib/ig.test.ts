@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
-import { test, vi } from 'vitest';
+import { beforeEach, test, vi } from 'vitest';
 import '@/dev/mock';
 
 vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), pause: async () => {} }));
 
-// Fake IG: two pages of follows (5 accounts in total), and a third that should never be read.
-const pages: Record<string, { items: { pk: number }[]; next?: string; total?: number }> = {
-  '': { items: [{ pk: 1 }, { pk: 2 }], next: 'a', total: 5 },
-  a: { items: [{ pk: 3 }, { pk: 4 }], next: 'b' },
-  b: { items: [{ pk: 5 }] },
-};
-const read: string[] = [];
+// Fake IG: 10 accounts, 2 a page. `answer` can replace the reply to a page.
+type Page = { items: { pk: number }[]; next?: string; total?: number; uid?: string; error?: string };
+let answer: (from: number, nth: number) => Page | null | undefined;
+let uid = 'me';
+const read: number[] = [];
 const closed: number[] = [];
 Object.assign(globalThis.chrome, {
   tabs: {
@@ -22,16 +20,87 @@ Object.assign(globalThis.chrome, {
     remove: async (id: number) => { closed.push(id); },
   },
   scripting: {
-    executeScript: async ({ args: [, next] }: { args: [string, string] }) => { read.push(next); return [{ result: pages[next] }]; },
+    executeScript: async ({ args: [, next] }: { args: [string, string] }) => {
+      const from = Number(next || 0);
+      read.push(from);
+      const told = answer(from, read.filter(x => x === from).length);
+      return [{ result: told === undefined ? { items: [{ pk: from + 1 }, { pk: from + 2 }], next: from + 2 < 10 ? String(from + 2) : undefined, total: 10, uid } : told }];
+    },
   },
 });
+const { fromIg, dropReadings } = await import('./ig');
+const go = async (known: string[] = [], maxPages = 40) => {
+  const seen: [number, boolean][] = [];
+  const r = await fromIg('following', (u: { pk: number }) => ({ id: String(u.pk) }), known, maxPages, (n, _total, _share, resumed) => seen.push([n, resumed]));
+  return { ids: r.items.map(x => Number(x.id)), cut: r.cut, seen };
+};
+const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+beforeEach(async () => { await dropReadings(); answer = () => undefined; uid = 'me'; read.length = closed.length = 0; });
 
-test('fromIg stops at the first known account, reports progress against IG total, and closes the tab it opened', async () => {
-  const { fromIg } = await import('./ig');
-  const progress: [number, number | undefined][] = [];
-  const got = await fromIg<{ pk: number }>('following', ['4'], 40, (n, total) => progress.push([n, total]));
-  assert.deepEqual(got.map(u => u.pk), [1, 2, 3]);
-  assert.deepEqual(read, ['', 'a'], 'page b is never read once a known account turns up');
-  assert.deepEqual(progress, [[2, 5], [3, 5]]);
+test('stops at the first known account and closes the tab it opened', async () => {
+  assert.deepEqual((await go(['4'])).ids, [1, 2, 3]);
+  assert.deepEqual(read, [0, 2]);
   assert.deepEqual(closed, [7]);
+});
+
+test('a lost connection and a server error are retried on the same page', async () => {
+  answer = (from, nth) => (from === 4 && nth === 1 ? null : from === 6 && nth === 1 ? { error: 'HTTP 502', items: [] } : undefined);
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, [0, 2, 4, 4, 6, 6, 8]);
+});
+
+test('an Instagram limit stops at once, and the next read continues from that page', async () => {
+  answer = from => (from === 6 ? { error: 'limited', items: [] } : undefined);
+  await assert.rejects(go);
+  assert.deepEqual(read, [0, 2, 4, 6], 'a limit is never retried');
+  answer = () => undefined;
+  read.length = 0;
+  const r = await go();
+  assert.deepEqual(r.ids, ALL);
+  assert.deepEqual(read, [6, 8]);
+  assert.deepEqual(r.seen[0], [6, true]);
+});
+
+test('a finished read is not repeated until the caller drops it', async () => {
+  await go();
+  read.length = 0;
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, []);
+  await dropReadings('following');
+  await go();
+  assert.equal(read.length, 5);
+});
+
+test('a read is never continued for another account, with a position IG rejects, or after a day', async () => {
+  const cutOff = async () => {
+    await dropReadings();
+    answer = from => (from === 6 ? { error: 'limited', items: [] } : undefined);
+    await assert.rejects(go);
+    answer = () => undefined;
+    read.length = 0;
+  };
+  await cutOff();
+  uid = 'someone else';
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, [6, 0, 2, 4, 6, 8]);
+
+  await cutOff();
+  answer = (from, nth) => (from === 6 && nth === 1 ? { error: 'HTTP 400', items: [] } : undefined);
+  assert.deepEqual((await go()).ids, ALL);
+
+  await cutOff();
+  const now = Date.now();
+  vi.spyOn(Date, 'now').mockReturnValue(now + 25 * 36e5);
+  await go();
+  vi.restoreAllMocks();
+  assert.deepEqual(read, [0, 2, 4, 6, 8]);
+});
+
+test('says when Instagram has more than was read', async () => {
+  assert.equal((await go()).cut, false);
+  await dropReadings();
+  assert.equal((await go([], 2)).cut, true, 'page cap');
+  await dropReadings();
+  answer = from => (from === 2 ? { items: [{ pk: 3 }], uid, total: 10 } : undefined);
+  assert.equal((await go()).cut, true, 'IG ended the list early');
 });

@@ -1,8 +1,10 @@
-import { checkCancel, pause } from './gemini';
+import { uniqById } from '@/core';
+import { checkCancel, Notice, pause } from './gemini';
 import { t } from './i18n';
+import { ui } from './store';
 
 type Kind = 'saved' | 'following' | 'followers';
-interface IgPage { error?: string; items: unknown[]; next?: string; total?: number }
+interface IgPage { error?: string; items: unknown[]; next?: string; total?: number; uid?: string }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -26,16 +28,20 @@ async function igPage(kind: Kind, maxId: string): Promise<IgPage> {
   let total: number | undefined;
   if (!maxId && kind !== 'saved') {
     const info: { user?: { following_count?: number; follower_count?: number } } =
-      await fetch(`/api/v1/users/${uid}/info/`, { headers }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+      await fetch(`/api/v1/users/${uid}/info/`, { headers, signal: AbortSignal.timeout(20_000) }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
     total = kind === 'following' ? info.user?.following_count : info.user?.follower_count;
   }
   const q = maxId ? 'max_id=' + encodeURIComponent(maxId) : '';
   const url = kind === 'saved' ? `/api/v1/feed/saved/posts/?${q}` : `/api/v1/friendships/${uid}/${kind}/?count=50&${q}`;
-  const r = await fetch(url, { headers });
-  if (!r.ok) return { error: 'HTTP ' + r.status, items: [] };
+  // A request left hanging by a sleeping computer would otherwise never end.
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+  if (!r.ok) {
+    const limited = r.status === 429 || /wait a few minutes/i.test(await r.text().catch(() => ''));
+    return { error: limited ? 'limited' : 'HTTP ' + r.status, items: [] };
+  }
   const j = await r.json();
   const items = kind === 'saved' ? (j.items || []).map((i: { media?: unknown }) => i.media).filter(Boolean) : j.users || [];
-  return { items, next: j.next_max_id || undefined, total };
+  return { items, next: j.next_max_id ? String(j.next_max_id) : undefined, total, uid: String(uid) };
 }
 
 // A discarded (sleeping) tab never reaches 'complete', so reload it first.
@@ -53,48 +59,96 @@ async function igTab() {
   return { id: tab.id!, created };
 }
 
+type Tab = Awaited<ReturnType<typeof igTab>>;
+
+/** A list read that has not been handed to db yet. It survives a closed page, so the next sync goes on from `next`. */
+interface Reading<S> { uid: string; startedAt: number; pages: number; items: S[]; next: string; total?: number; done?: boolean }
+const keyOf = (kind: Kind) => `reading:${kind}`;
+const KEEP_MS = 864e5;
+const SAVE_EVERY = 10;
+const RETRY_SECONDS = [10, 30, 60];
+const REST_EVERY = 50;
+
+async function keep(kind: Kind, r: Reading<unknown>) {
+  await chrome.storage.local.set({ [keyOf(kind)]: r });
+  if (kind === 'following') ui.unfinished = { n: r.items.length, total: r.total };
+}
+
+/** Call once the list is safely in db. Without arguments, drops every unfinished read. */
+export async function dropReadings(...kinds: Kind[]) {
+  await chrome.storage.local.remove((kinds.length ? kinds : ['saved', 'following', 'followers'] as Kind[]).map(keyOf));
+  if (!kinds.length || kinds.includes('following')) ui.unfinished = null;
+}
+
+async function inject(tab: Tab, kind: Kind, next: string) {
+  const [{ result }] = (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: igPage, args: [kind, next] })) as { result?: IgPage }[];
+  return result;
+}
+
 /**
- * Reads a list page by page until it reaches an item already in `known`, runs out, or hits `maxPages`.
- * `onPage` gets the running count, IG's total for follow lists, and the share of the page cap used,
- * which is the real end for accounts bigger than the cap.
+ * Reads a list page by page until it reaches an id in `known`, runs out, or hits `maxPages`, and continues a read
+ * that was cut off in the last day. Lost connections and server errors are retried; an Instagram limit stops the read.
+ * `cut`: Instagram has more than was read. The caller drops the stored read with dropReadings() once db holds the list.
  */
-export async function fromIg<T>(kind: Kind, known: string[], maxPages: number, onPage: (n: number, total: number | undefined, capShare: number) => void): Promise<T[]> {
+export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw: R) => S, known: string[], maxPages: number,
+  onPage: (n: number, total: number | undefined, capShare: number, resumed: boolean) => void): Promise<{ items: S[]; total?: number; cut: boolean }> {
   const seen = new Set(known);
-  const items: unknown[] = [];
+  const blank = (): Reading<S> => ({ uid: '', startedAt: Date.now(), pages: 0, items: [], next: '' });
+  const stored = (await chrome.storage.local.get(keyOf(kind)))[keyOf(kind)] as Reading<S> | undefined;
+  let r = stored && Date.now() - stored.startedAt < KEEP_MS ? stored : blank();
+  let resumed = r.pages > 0;
+  if (resumed) onPage(r.items.length, r.total, r.pages / maxPages, true);
   let tab = await igTab();
-  let total: number | undefined;
   try {
-    let next = '';
-    for (let page = 0; page < maxPages; page++) {
+    for (let tries = 0; !r.done && r.pages < maxPages;) {
       checkCancel();
-      let result: IgPage | undefined;
+      let page: IgPage | undefined;
       try {
-        [{ result }] = (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: igPage, args: [kind, next] })) as { result?: IgPage }[];
+        page = await inject(tab, kind, r.next);
       } catch (e) {
-        // IG sometimes reloads its own page mid-read ("Frame with ID 0 was removed"); wait for it and retry the page once.
+        // IG sometimes reloads its own page mid-read ("Frame with ID 0 was removed"), or the tab was closed.
         if (!/frame|no tab/i.test((e as Error).message)) throw e;
         // The replacement may be another tab: close ours only if we opened it, and never the user's.
         const fresh = await igTab();
         if (tab.created && fresh.id !== tab.id) chrome.tabs.remove(tab.id).catch(() => {});
         tab = { id: fresh.id, created: fresh.created || (fresh.id === tab.id && tab.created) };
-        [{ result }] = (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: igPage, args: [kind, next] })) as { result?: IgPage }[];
       }
-      // Chrome has no InjectionResult.error: if igPage throws, result is just null.
-      if (!result) throw new Error(t('igFailed'));
-      if (result.error) throw new Error(result.error === 'not_logged_in' ? t('loginFirst') : t('igRefused', result.error));
-      total ??= result.total;
-      const batch = result.items as { id?: string; pk?: string | number }[];
-      const stop = batch.findIndex(x => seen.has(String(x.id ?? x.pk).split('_')[0])); // same rule as core idOf
-      items.push(...(stop < 0 ? batch : batch.slice(0, stop)));
-      onPage(items.length, total, (page + 1) / maxPages);
-      if (stop >= 0 || !result.next) break;
-      next = result.next;
+      // Another account is logged in now, or IG no longer takes the old page position: start over.
+      if (resumed && (page?.error === 'HTTP 400' || (page?.uid && page.uid !== r.uid))) {
+        r = blank();
+        resumed = false;
+        continue;
+      }
+      // No result: the fetch in the tab failed or the tab went away.
+      if (!page || /^HTTP 5/.test(page.error ?? '')) {
+        if (tries === RETRY_SECONDS.length) throw new Error(page ? t('igRefused', page.error!) : t('igFailed'));
+        await pause(RETRY_SECONDS[tries++] * 1000);
+        continue;
+      }
+      if (page.error === 'limited') throw new Notice(t('igLimited'), true);
+      if (page.error) throw new Error(page.error === 'not_logged_in' ? t('loginFirst') : t('igRefused', page.error));
+      tries = 0;
+      resumed = false;
+      const batch = (page.items as R[]).map(slim);
+      const stop = batch.findIndex(x => seen.has(x.id));
+      r.items.push(...(stop < 0 ? batch : batch.slice(0, stop)));
+      r.uid = page.uid!;
+      r.total ??= page.total;
+      r.pages++;
+      r.done = stop >= 0 || !page.next || page.next === r.next;
+      r.next = page.next ?? '';
+      onPage(r.items.length, r.total, r.pages / maxPages, false);
+      if (r.done) break;
+      if (r.pages % SAVE_EVERY === 0) await keep(kind, r);
       // ponytail: 2-5 s between pages, about a person scrolling. Don't shorten; IG rate-limits list endpoints.
-      await pause(2000 + Math.random() * 3000);
+      await pause(2000 + Math.random() * 3000 + (r.pages % REST_EVERY ? 0 : 20_000));
     }
   } finally {
+    if (r.pages) await keep(kind, r);
     if (tab.created) chrome.tabs.remove(tab.id).catch(() => {});
     else chrome.tabs.update(tab.id, { autoDiscardable: true }).catch(() => {});
   }
-  return items as T[];
+  const items = uniqById(r.items);
+  // IG's count includes deactivated accounts, so a small gap is normal.
+  return { items, total: r.total, cut: !r.done || (!!r.total && items.length < r.total * 0.9) };
 }

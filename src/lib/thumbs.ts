@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Post } from '@/core';
 import { t } from './i18n';
-import { db, progress, ui } from './store';
+import { db, emit, progress, ui } from './store';
 
 const CACHE = 'thumbs';
 const key = (id: string) => `https://ig-sorter.invalid/thumb/${id}`;
+// Usernames never hold a slash, so avatars cannot collide with covers.
+const avatarKey = (name: string) => key(`avatar/${name}`);
 
 // ponytail: 12 at a time (avatars and covers together), no pauses; the CDN is not the rate-limited API.
 export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: string) {
@@ -21,34 +23,53 @@ export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: st
   return total;
 }
 
-// Same reason as avatars: IG's CDN blocks <img> on other sites and its URLs expire, so sync
-// downloads each cover once while its URL is fresh (host_permissions allow the fetch).
-export async function coverJobs() {
+// IG's CDN blocks <img> on other sites and its URLs expire, so sync downloads each avatar and cover
+// once while its URL is fresh (host_permissions allow the fetch).
+// ponytail: never refreshed once stored; a changed avatar stays old until "Delete all data".
+export async function imageJobs() {
   const cache = await caches.open(CACHE);
   const have = new Set((await cache.keys()).map(r => r.url));
-  return db.saved.filter(p => p.thumb && !have.has(key(p.id))).map(p => async () => {
-    const r = await fetch(p.thumb, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (r.ok) await putCover(p.id, r);
+  const want = new Map<string, string>();
+  for (const u of db.following) if (u.pic) want.set(avatarKey(u.username), u.pic);
+  for (const p of db.saved) {
+    if (p.pic && p.user) want.set(avatarKey(p.user), p.pic);
+    if (p.thumb) want.set(key(p.id), p.thumb);
+  }
+  return [...want].filter(([k]) => !have.has(new URL(k).href)).map(([k, url]) => async () => {
+    const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000) });
+    if (r.ok) await cache.put(k, r);
   });
 }
 
-/** The only writer of the cover cache: sync uses it, and the dev mock seeds its covers with it. */
+/** Avatars used to sit in one storage entry that every page open read whole: 79 MB for 7,500 follows. */
+export async function moveAvatars(old: Record<string, string>) {
+  const cache = await caches.open(CACHE);
+  for (const [name, data] of Object.entries(old)) await cache.put(avatarKey(name), await fetch(data)).catch(() => {});
+  await chrome.storage.local.remove(['avatars']);
+  ui.thumbsVersion++;
+  emit();
+}
+
+/** For the dev mock's sample covers. */
 export async function putCover(id: string, r: Response) {
   await (await caches.open(CACHE)).put(key(id), r);
 }
 
 export const clearThumbs = () => caches.delete(CACHE);
 
-export function useThumb(p: Post) {
+export const useThumb = (p: Post) => useCached(key(p.id));
+export const useAvatar = (name: string) => useCached(avatarKey(name));
+
+function useCached(k: string) {
   const [src, setSrc] = useState<string>();
   const version = ui.thumbsVersion;
   useEffect(() => {
     let url: string | undefined;
     let live = true;
-    caches.open(CACHE).then(c => c.match(key(p.id))).then(r => r?.blob()).then(b => {
+    caches.open(CACHE).then(c => c.match(k)).then(r => r?.blob()).then(b => {
       if (b && live) setSrc((url = URL.createObjectURL(b)));
     });
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [p.id, version]);
+  }, [k, version]);
   return src;
 }

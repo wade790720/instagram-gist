@@ -4,9 +4,9 @@ import { toast } from 'sonner';
 import { record } from './error-log';
 import { checkCancel, gemini, Notice } from './gemini';
 import { t, when } from './i18n';
-import { fromIg } from './ig';
-import { clearThumbs, coverJobs, pool } from './thumbs';
-import { allItems, askConfirm, askText, avatars, db, DB_KEYS, DEFAULTS, emit, progress, save, status, ui, uiLang, type DB, type Settings } from './store';
+import { dropReadings, fromIg } from './ig';
+import { clearThumbs, imageJobs, moveAvatars, pool } from './thumbs';
+import { allItems, askConfirm, askText, db, DB_KEYS, DEFAULTS, emit, progress, save, status, ui, uiLang, type DB, type Settings } from './store';
 
 const DAY = 864e5;
 const FOLLOWS_PER_CALL = 400;
@@ -20,6 +20,9 @@ export async function run(fn: () => Promise<void>) {
   if (ui.busy) return;
   Object.assign(ui, { busy: true, progress: 'busy', status: '', cancel: new AbortController() });
   emit();
+  // Memory Saver must not discard this tab while it works in the background.
+  const me = await chrome.tabs?.getCurrent().catch(() => undefined);
+  if (me) void chrome.tabs.update(me.id!, { autoDiscardable: false }).catch(() => {});
   // 狀態列只顯示進度；結果用 toast 回報，結束後狀態列回到上次同步時間
   try {
     await fn();
@@ -29,7 +32,11 @@ export async function run(fn: () => Promise<void>) {
     toast.error(t('error', (e as Error).message), { duration: 10000 });
     void record(e, 'action').catch(() => {});
   }
-  finally { Object.assign(ui, { busy: false, progress: null, status: idleStatus(), err: false, cancel: null }); emit(); }
+  finally {
+    if (me) void chrome.tabs.update(me.id!, { autoDiscardable: true }).catch(() => {});
+    Object.assign(ui, { busy: false, progress: null, status: idleStatus(), err: false, cancel: null });
+    emit();
+  }
 }
 
 /** Asks the running action to stop at its next safe point (between IG pages, AI batches or image downloads). */
@@ -40,57 +47,72 @@ export function cancelRun() {
 }
 
 // Follow lists report IG's own count, so the bar can show a real percentage.
-const listProgress = (key: string) => (n: number, total: number | undefined, capShare: number) =>
-  progress(total ? Math.max(Math.min(n / total, 1), capShare) : 'busy', t(key, n, total ?? '…'));
+const listProgress = (key: string) => (n: number, total: number | undefined, capShare: number, resumed: boolean) => {
+  const p = total ? Math.max(Math.min(n / total, 1), capShare) : 'busy';
+  progress(p, t(key, n, total ?? '…'));
+  if (resumed && typeof p === 'number') ui.phaseFrom = p;
+};
+
+async function downloadImages() {
+  const jobs = await imageJobs();
+  await pool(jobs, job => job(), 'syncingImages');
+  if (jobs.length) { ui.thumbsVersion++; emit(); }
+  checkCancel();
+}
+
+const FOLLOW_PAGES = 700; // IG allows 7,500 follows and sends at least 12 a page
+const FOLLOWER_PAGES = 40;
+
+async function syncFollows() {
+  progress('busy', t('syncingFollowing', 0, '…'));
+  const following = await fromIg('following', Core.slimUser, [], FOLLOW_PAGES, listProgress('syncingFollowing'));
+  const n = following.items.length;
+  // A list well short of IG's own count, or under half the stored one, usually means IG cut paging short, not a
+  // mass unfollow. Refuse it once; the same short count on the next Sync is accepted as real.
+  const short = n < db.following.length / 2 || (following.cut && n < db.following.length);
+  if (short && db.shortFollowing !== n) {
+    db.shortFollowing = n;
+    await save();
+    await dropReadings('following');
+    throw new Notice(t('followingShrank', n, db.following.length));
+  }
+  // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
+  // shortcut: about 1000 followers read; past that, some mutual friends show as not following back, and the list says so.
+  progress('busy', t('syncingFollowers', 0, '…'));
+  const followers = await fromIg('followers', (u: Parameters<typeof Core.idOf>[0]) => ({ id: Core.idOf(u) }), [], FOLLOWER_PAGES, listProgress('syncingFollowers'));
+  delete db.shortFollowing;
+  const fresh = Core.keepCats(following.items, db.following);
+  Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang);
+  db.following = fresh;
+  Object.assign(db.lastSync, { following: Date.now(), followersCut: followers.cut });
+  await save();
+  await dropReadings('following', 'followers');
+  if (following.cut) toast(t('followingPartial', n, following.total ?? '?'), { duration: 10000 });
+}
 
 export const sync = () => run(async () => {
   // ponytail: 50 pages caps the first import (~1000 posts) for good: later syncs stop at the
-  // first known post, so older posts are never reached. Store next_max_id to resume if needed.
+  // first known post, so older posts are never reached.
   progress('busy', t('syncingSaved', 0));
-  const saved = await fromIg<Parameters<typeof Core.slimPost>[0]>('saved', db.lastSync.saved ? db.saved.map(x => x.id) : [], 50,
+  const saved = await fromIg('saved', Core.slimPost, db.lastSync.saved ? db.saved.map(x => x.id) : [], 50,
     n => progress('busy', t('syncingSaved', n)));
-  db.saved = Core.mergeById(saved.map(Core.slimPost), db.saved);
+  db.saved = Core.mergeById(saved.items, db.saved);
   db.lastSync.saved = Date.now();
   await save();
+  await dropReadings('saved');
   emit();
 
   if (Date.now() - (db.lastSync.following || 0) > DAY) {
-    progress('busy', t('syncingFollowing', 0, '…'));
-    // shortcut: 40 pages read about 1000 accounts at most; raise it for bigger accounts.
-    const following = await fromIg<Parameters<typeof Core.slimUser>[0]>('following', [], 40, listProgress('syncingFollowing'));
-    // Less than half the stored list usually means IG cut paging short, not a mass unfollow.
-    // Refuse it once; the same short count on the next Sync is accepted as real.
-    const short = following.length < db.following.length / 2;
-    if (short && db.shortFollowing !== following.length) {
-      db.shortFollowing = following.length;
-      await save();
-      throw new Notice(t('followingShrank', following.length, db.following.length));
+    // 7,500 follows take about 20 minutes to read, so new posts get sorted first and can be used meanwhile.
+    if (db.settings.apiKey && db.saved.some(x => !x.cat)) {
+      await downloadImages();
+      // Out of quota here must not stop the Instagram read; the sort at the end reports it.
+      await categorize().catch(() => {});
+      checkCancel();
     }
-    delete db.shortFollowing;
-    // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
-    // shortcut: 40 pages x 25 = 1000 followers read; past that, some mutual friends show as not following back.
-    progress('busy', t('syncingFollowers', 0, '…'));
-    const report = listProgress('syncingFollowers');
-    let followersCut = false;
-    const followers = await fromIg<Parameters<typeof Core.slimUser>[0]>('followers', [], 40, (n, total, capShare) => {
-      // IG's count includes deactivated accounts, so a small gap is normal.
-      followersCut = capShare === 1 || (!!total && n < total * 0.9);
-      report(n, total, capShare);
-    });
-    const fresh = Core.keepCats(following.map(Core.slimUser), db.following);
-    Core.markFriends(fresh, new Set(followers.map(u => Core.slimUser(u).id)), db.settings.lang);
-    db.following = fresh;
-    db.lastSync.following = Date.now();
-    db.lastSync.followersCut = followersCut;
+    await syncFollows();
   }
-  await save();
-  const avatarJobs = avatarDownloads();
-  const covers = await coverJobs();
-  await pool([...avatarJobs, ...covers], job => job(), 'syncingImages');
-  // Whatever downloaded before a Stop is kept.
-  if (avatarJobs.length) await chrome.storage.local.set({ avatars });
-  if (covers.length) { ui.thumbsVersion++; emit(); }
-  checkCancel();
+  await downloadImages();
   if (!db.settings.apiKey) return status(t('needKey'));
   await categorize();
   // Once per follow-list read. Stored, not a local flag: a sync that fails after the read still pops up on the next one.
@@ -101,25 +123,6 @@ export const sync = () => run(async () => {
   }
   status(t('synced', new Date().toLocaleTimeString()));
 });
-
-// IG's CDN blocks <img> on other sites, and its URLs expire. host_permissions let the extension
-// fetch them, so each avatar is downloaded once and kept as a data URL under its own storage key.
-// ponytail: never refreshed once stored; a changed avatar stays old until "Delete all data".
-function avatarDownloads() {
-  const urls = new Map<string, string>();
-  for (const p of db.saved) if (p.pic) urls.set(p.user, p.pic);
-  for (const u of db.following) if (u.pic) urls.set(u.username, u.pic);
-  return [...urls].filter(([name]) => !avatars[name]).map(([name, url]) => async () => {
-    const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (!r.ok) return;
-    const blob = await r.blob();
-    avatars[name] = await new Promise<string>(res => {
-      const f = new FileReader();
-      f.onload = () => res(f.result as string);
-      f.readAsDataURL(blob);
-    });
-  });
-}
 
 export async function categorize() {
   const first = !allItems().some(x => x.cat);
@@ -394,8 +397,7 @@ export const resortAll = async () => {
 export async function clearAll() {
   if (ui.busy || !(await askConfirm({ msg: t('confirmClear'), ok: t('clearData'), danger: true })) || ui.busy) return;
   Object.assign(db, { following: [] as User[], saved: [] as Post[], summaries: {}, lastSync: {}, defs: {} });
-  for (const k of Object.keys(avatars)) delete avatars[k];
-  await chrome.storage.local.remove(['avatars']);
+  await dropReadings();
   await clearThumbs();
   await save();
   emit();
@@ -442,11 +444,15 @@ export function upgrade(s: Stored, lang: Lang): DB {
   };
 }
 
-const idleStatus = () => t('lastSync', when(db.lastSync.saved), when(db.lastSync.following));
+const idleStatus = () => ui.unfinished
+  ? t('syncUnfinished', ui.unfinished.n, ui.unfinished.total ?? '?')
+  : t('lastSync', when(db.lastSync.saved), when(db.lastSync.following));
 
 export async function load() {
-  const { avatars: stored, ...rest } = (await chrome.storage.local.get(null)) as Stored & { avatars?: Record<string, string> };
-  Object.assign(avatars, stored);
+  const { avatars, 'reading:following': reading, ...rest } = (await chrome.storage.local.get(null)) as
+    Stored & { avatars?: Record<string, string>; 'reading:following'?: { items: unknown[]; total?: number } };
+  if (avatars && globalThis.caches) void moveAvatars(avatars).catch(() => {}); // tried again on the next open
+  ui.unfinished = reading ? { n: reading.items.length, total: reading.total } : null;
   const own: Stored = {};
   for (const k of DB_KEYS) if (k in rest) Object.assign(own, { [k]: rest[k] });
   Object.assign(db, upgrade(own, uiLang()));

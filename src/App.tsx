@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp } from '@gravity-ui/icons';
-import { groupCounts, noBackFriends } from '@/core';
+import { groupCounts, noBackFriends, type User } from '@/core';
 import { applyTidy, cancelRun } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { refreshModels } from '@/lib/gemini';
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DigestsView } from './components/Digests';
-import { Avatar } from './components/ItemParts';
+import { Avatar, useProgressive } from './components/ItemParts';
 import { ListView } from './components/ListView';
 import { SettingsView } from './components/SettingsView';
 import { ContextBar, TopBar } from './components/TopBar';
@@ -66,8 +66,9 @@ function StatusBar() {
 // Time left from the pace so far; hidden until there is enough of it to mean something.
 function eta(p: number) {
   const spent = Date.now() - ui.phaseAt;
-  if (p < 0.05 || spent < 3000) return '';
-  const s = Math.round((spent / p) * (1 - p) / 1000);
+  const gained = p - ui.phaseFrom;
+  if (gained < 0.02 || spent < 3000) return '';
+  const s = Math.round((spent / gained) * (1 - p) / 1000);
   return s < 60 ? t('etaSec', Math.max(s, 1)) : t('etaMin', Math.ceil(s / 60));
 }
 
@@ -155,23 +156,34 @@ function NoBackDialog() {
           <AlertDialogTitle className="text-base font-semibold">{t('noBackTitle', list.length)}</AlertDialogTitle>
           <AlertDialogDescription>{t('noBackHelp', when(db.lastSync.following))}{db.lastSync.followersCut && ` ${t('noBackCut')}`}</AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="scroll-fade -mx-3 flex min-h-0 flex-col overflow-y-auto overscroll-contain">
-          {list.map(u => (
-            <li key={u.id}>
-              <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer"
-                className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-row-hover focus-visible:outline-offset-[-2px]">
-                <Avatar name={u.username} className="size-9" />
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <span className="block text-sm font-medium">@{u.username}</span>
-                  {u.name && <span className="block text-xs text-muted-foreground">{u.name}</span>}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <NoBackList list={list} />
         <AlertDialogFooter><AlertDialogCancel>{t('close')}</AlertDialogCancel></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+// Its own component: it mounts with the dialog, so the progressive list finds its sentinel.
+function NoBackList({ list }: { list: User[] }) {
+  const { n, sentinel } = useProgressive(list.length, 60);
+  return (
+    <div data-scroller className="scroll-fade -mx-3 min-h-0 overflow-y-auto overscroll-contain">
+      <ul className="flex flex-col">
+        {list.slice(0, n).map(u => (
+          <li key={u.id}>
+            <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer"
+              className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-row-hover focus-visible:outline-offset-[-2px]">
+              <Avatar name={u.username} className="size-9" />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="block text-sm font-medium">@{u.username}</span>
+                {u.name && <span className="block text-xs text-muted-foreground">{u.name}</span>}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {sentinel}
+    </div>
   );
 }
 

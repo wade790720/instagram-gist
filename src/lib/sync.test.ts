@@ -3,9 +3,10 @@ import { test, vi } from 'vitest';
 import '@/dev/mock';
 
 vi.mock('./ig', () => ({
-  fromIg: async (kind: string) => {
+  dropReadings: async () => {},
+  fromIg: async (kind: string, slim: (raw: object) => object) => {
     if (kind === 'followers') throw new Error('IG refused');
-    return kind === 'following' ? [{ pk: 1, username: 'a', full_name: 'A', is_private: true }] : [];
+    return { items: (kind === 'following' ? [{ pk: 1, username: 'a', full_name: 'A', is_private: true }] : []).map(slim), cut: false };
   },
 }));
 

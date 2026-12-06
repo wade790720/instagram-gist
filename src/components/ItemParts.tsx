@@ -3,13 +3,13 @@ import { Check, ChevronDown, Plus } from '@gravity-ui/icons';
 import type { Item } from '@/core';
 import { moveItem } from '@/lib/actions';
 import { t } from '@/lib/i18n';
-import { avatars } from '@/lib/store';
+import { useAvatar } from '@/lib/thumbs';
 import { cn } from '@/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { TopicDot } from './TopicDot';
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
-  const src = avatars[name];
+  const src = useAvatar(name);
   return src
     ? <img src={src} alt="" className={cn('size-7 shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10', className)} />
     : <span aria-hidden style={{ '--avatar-hue': hue(name) } as CSSProperties}
