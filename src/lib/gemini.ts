@@ -128,7 +128,7 @@ export async function gemini(prompt: string, json: boolean, first: string): Prom
 export async function keyProblem(key: string): Promise<string | null> {
   let r: Response;
   try {
-    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } });
+    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15_000) });
   } catch {
     return t('keyOffline');
   }

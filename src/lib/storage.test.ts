@@ -43,7 +43,7 @@ test('"Delete all data" keeps the error-report choice and the settings', async (
   assert.equal(ui.ask?.kind, 'confirm');
   if (ui.ask?.kind === 'confirm') ui.ask.resolve(true);
   await done;
-  const stored = await chrome.storage.local.get(null);
+  const stored = (await chrome.storage.local.get(null)) as { errorReporting: string; saved: object[]; settings: { apiKey: string } };
   assert.equal(stored.errorReporting, 'off');
   assert.deepEqual(stored.saved, []);
   assert.equal(stored.settings.apiKey, 'dev');
@@ -135,7 +135,7 @@ test('createDigest writes an edited note, and a topic with no usable text stops 
   try {
     globalThis.fetch = (async () => reply(JSON.stringify({ claims: [], skipped: [{ n: 1, why: 'teaser' }] }))) as typeof fetch;
     await createDigest('測試');
-    assert.equal(db.summaries['測試'], undefined);
+    assert.ok(!('測試' in db.summaries));
     assert.equal(ui.err, false);
     globalThis.fetch = (async (_url: string, init: RequestInit) => String(init.body).includes('book editor')
       ? reply(JSON.stringify({ thesis: '主張', chapters: [{ claim: '章節', points: [{ text: '觀點', sources: [1] }, { text: '第二點', sources: [1] }] }] }))
@@ -176,7 +176,7 @@ test('onboarding counts as done once one batch is sorted, even if a later batch 
     ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"1":"行銷"}' }] } }] }))
     : new Response('{"error":{"message":"bad"}}', { status: 400 })) as typeof fetch;
   try {
-    db.following = [{ id: 'u9', username: 'z', name: 'Z', pic: '', private: false }];
+    db.following = [{ id: 'u9', username: 'z', name: 'Z', pic: '', private: false, verified: false, mutual: false }];
     db.saved = [{ id: 'p9', code: 'c', user: 'z', caption: '', alt: '', type: 'post', takenAt: 0, pic: '', thumb: '' }] as never;
     delete db.onboarded;
     await assert.rejects(categorize());

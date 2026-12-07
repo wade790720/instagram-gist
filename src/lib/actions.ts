@@ -361,7 +361,7 @@ async function draftNote(cat: string, old: Digest | undefined, notes: string[]) 
   ui.progress = 'busy';
   status(t('noteEditing'));
   const thin = posts.length - new Set([...claims, ...skipped].map(c => c.n)).size;
-  const prompt = Core.editPrompt(cat, safe, db.settings.lang, new Date().toISOString().slice(0, 10), notes, old?.edited ? Core.renumber(old.text, old.sourceIds, posts) : '');
+  const prompt = Core.editPrompt(cat, safe, db.settings.lang, new Date().toLocaleDateString('sv'), notes, old?.edited ? Core.renumber(old.text, old.sourceIds, posts) : '');
   let edited: Core.EditedNote | null = null;
   for (let tries = 0; tries < 2 && !edited; tries++) {
     edited = Core.parseNote(Core.parseJson(await gemini(prompt, true, db.settings.summaryModel)), posts.length, thin);
@@ -501,10 +501,15 @@ export async function moveItem(x: Item, cat: string | null) {
 }
 
 export async function saveSettings(s: typeof db.settings) {
+  const [from, to] = [db.settings.lang, s.lang].map(Core.friendsLabel);
   Object.assign(db.settings, {
     apiKey: s.apiKey.trim(), model: s.model.trim() || DEFAULTS.model,
     summaryModel: s.summaryModel.trim() || DEFAULTS.summaryModel, lang: s.lang,
   });
+  if (from !== to) {
+    Core.renameCat(allItems(), db.summaries, from, to);
+    if (ui.view.cat === from) ui.view.cat = to;
+  }
   await save();
   toast(t('saved'));
   if (db.settings.apiKey) run(async () => { await categorize(); status(''); });

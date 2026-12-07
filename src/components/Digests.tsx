@@ -100,7 +100,7 @@ function EditedNoteView({ d, note }: { d: Digest; note: Core.EditedNote }) {
           <h4 className="mb-1.5 text-xs font-medium text-muted-foreground">{t('noteResources')}</h4>
           <ul className="flex flex-col gap-1 text-sm text-text-secondary">
             {note.resources.map((r, k) => {
-              const past = Core.isPast(r.text, new Date().toISOString().slice(0, 10));
+              const past = Core.isPast(r.text, new Date().toLocaleDateString('sv')); // local YYYY-MM-DD
               return <li key={k} className={cn(past && 'text-muted-foreground')}><WithSources text={Core.citedText(r)} d={d} />{past && <span className="note-count">{t('noteExpired')}</span>}</li>;
             })}
           </ul>

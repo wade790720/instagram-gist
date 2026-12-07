@@ -257,7 +257,10 @@ export function summaryPrompt(cat: string, posts: Post[], l: string, notes: stri
 export function parseJson(text: string): Record<string, unknown> {
   const t = text.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
   for (const s of [t, t.match(/\{[\s\S]*\}/)?.[0]]) {
-    try { if (s) return JSON.parse(s); } catch {}
+    try {
+      const v = JSON.parse(s ?? 'null');
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    } catch {}
   }
   return {};
 }

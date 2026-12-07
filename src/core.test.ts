@@ -7,7 +7,9 @@ const post = C.slimPost({
   caption: null, accessibility_caption: 'text: 剪髮步驟',
   carousel_media: [{ accessibility_caption: 'text: 剪髮步驟' }, { accessibility_caption: 'text: 吹整' }],
 });
-const many = (cat: string, n: number, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: cat + i, cat, ...extra }));
+// Fixtures with only the fields a function reads.
+const some = (xs: object[]) => xs as any[];
+const many = (cat: string, n: number, extra = {}) => some(Array.from({ length: n }, (_, i) => ({ id: cat + i, cat, ...extra })));
 
 test("slimPost merges carousel alt texts and defaults a missing caption", () => {
 assert.deepEqual(post, { id: '123', code: 'Abc', user: 'hairbykai', caption: '', alt: 'text: 剪髮步驟 | text: 吹整', type: 'carousel', takenAt: 1700000000, pic: 'https://cdn/k.jpg', thumb: '' });
@@ -42,7 +44,7 @@ const people = [
   follow('6', { cat: '好友' }),
   follow('7', { private: true }),
 ];
-assert.equal(C.markFriends(people, new Set(['2', '4', '5', '7']), 'zh'), 1);
+assert.equal(C.markFriends(people, new Set(['2', '4', '5', '7']), 'zh', 'all', 1), 1);
 assert.deepEqual(people.map(p => p.cat), [undefined, undefined, '美髮', '音樂', '滑雪', undefined, '好友']);
 });
 
@@ -83,79 +85,79 @@ assert.equal(x.cat, '其他');
 });
 
 test("keepCats, uniqById and mergeById keep topics, manual picks and order", () => {
-const old = [{ id: '1', cat: '美髮' }, { id: '2', cat: '滑雪' }];
-assert.deepEqual(C.keepCats([{ id: '1' }, { id: '3' }], old), [{ id: '1', cat: '美髮' }, { id: '3' }]);
+const old = some([{ id: '1', cat: '美髮' }, { id: '2', cat: '滑雪' }]);
+assert.deepEqual(C.keepCats(some([{ id: '1' }, { id: '3' }]), old), [{ id: '1', cat: '美髮' }, { id: '3' }]);
 
-assert.deepEqual(C.keepCats([{ id: '1' }], [{ id: '1', cat: '滑雪', manual: true }]), [{ id: '1', cat: '滑雪', manual: true }]);
+assert.deepEqual(C.keepCats(some([{ id: '1' }]), some([{ id: '1', cat: '滑雪', manual: true }])), [{ id: '1', cat: '滑雪', manual: true }]);
 
 assert.deepEqual(C.uniqById([{ id: '1', cat: 'A' }, { id: '2' }, { id: '1', cat: 'B' }]), [{ id: '1', cat: 'A' }, { id: '2' }]);
-assert.deepEqual(C.keepCats([{ id: '1' }, { id: '1' }], []).length, 1);
-assert.deepEqual(C.mergeById([], [{ id: '1' }, { id: '1' }]).length, 1);
+assert.deepEqual(C.keepCats(some([{ id: '1' }, { id: '1' }]), []).length, 1);
+assert.deepEqual(C.mergeById([], some([{ id: '1' }, { id: '1' }])).length, 1);
 
-assert.deepEqual(C.mergeById([{ id: '3' }, { id: '1' }], old).map(x => x.id), ['3', '1', '2']);
+assert.deepEqual(C.mergeById(some([{ id: '3' }, { id: '1' }]), old).map(x => x.id), ['3', '1', '2']);
 });
 
 test("parseJson tolerates code fences and chatter", () => {
 assert.deepEqual(C.parseJson('```json\n{"1":"美髮"}\n```'), { 1: '美髮' });
 assert.deepEqual(C.parseJson('Sure! {"1":"A"} hope this helps'), { 1: 'A' });
-assert.deepEqual(C.parseJson('not json'), {});
+for (const bad of ['not json', 'null', '7', '["行銷","設計"]']) assert.deepEqual(C.parseJson(bad), {});
 });
 
 test("applyCategories skips empty and non-string answers", () => {
-const batch = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+const batch = some([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
 assert.equal(C.applyCategories(batch, { 1: ' 行銷 ', 2: '', 3: 7 }), 1);
 assert.deepEqual(batch, [{ id: 'a', cat: '行銷' }, { id: 'b' }, { id: 'c' }]);
 });
 
 test("renameCat onto an existing topic merges items and digests", () => {
-const items = [{ cat: '行銷' }, { cat: '商業' }, { cat: '行銷' }, {}];
-const digests = { 行銷: [{ id: 'a' }], 商業: [{ id: 'b' }] };
+const items = some([{ cat: '行銷' }, { cat: '商業' }, { cat: '行銷' }, {}]);
+const digests = { 行銷: some([{ id: 'a' }]), 商業: some([{ id: 'b' }]) };
 assert.equal(C.renameCat(items, digests, '行銷', '商業'), 2);
 assert.deepEqual(items.map(x => x.cat), ['商業', '商業', '商業', undefined]);
 assert.deepEqual(digests, { 商業: [{ id: 'b' }, { id: 'a' }] });
 });
 
 test("deleteCat unsorts its items and deletes its digests", () => {
-const tagged = [{ cat: '美食', manual: true }, { cat: '滑雪' }];
-const ds = { 美食: [{ id: 'a' }], 滑雪: [{ id: 'b' }] };
+const tagged = some([{ cat: '美食', manual: true }, { cat: '滑雪' }]);
+const ds = { 美食: some([{ id: 'a' }]), 滑雪: some([{ id: 'b' }]) };
 assert.equal(C.deleteCat(tagged, ds, '美食'), 1);
 assert.deepEqual(tagged, [{}, { cat: '滑雪' }]);
 assert.deepEqual(ds, { 滑雪: [{ id: 'b' }] });
 });
 
 test("groupCounts sorts topics by size", () => {
-assert.deepEqual(C.groupCounts([{ cat: 'A' }, { cat: 'B' }, { cat: 'B' }, {}]), [['B', 2], ['A', 1]]);
+assert.deepEqual(C.groupCounts(some([{ cat: 'A' }, { cat: 'B' }, { cat: 'B' }, {}])), [['B', 2], ['A', 1]]);
 });
 
 test("normalizeSummaries upgrades the one-digest shape", () => {
-const sums = C.normalizeSummaries({ 行銷: { text: 'a', sourceIds: ['1'] }, 美髮: [{ id: 'x', text: 'b' }] });
+const sums = C.normalizeSummaries({ 行銷: { text: 'a', sourceIds: ['1'] }, 美髮: some([{ id: 'x', text: 'b' }]) });
 assert.deepEqual(sums, { 行銷: [{ id: 'd0', text: 'a', sourceIds: ['1'] }], 美髮: [{ id: 'x', text: 'b' }] });
 assert.deepEqual(C.normalizeSummaries(undefined), {});
 });
 
 test("orderSources and newSources keep [n] numbers stable", () => {
-assert.deepEqual(C.orderSources(['1', '2'], [{ id: '9' }, { id: '2' }, { id: '1' }]).map(p => p.id), ['1', '2', '9']);
-assert.deepEqual(C.orderSources([], [{ id: '9' }, { id: '1' }]).map(p => p.id), ['9', '1']);
+assert.deepEqual(C.orderSources(['1', '2'], some([{ id: '9' }, { id: '2' }, { id: '1' }])).map(p => p.id), ['1', '2', '9']);
+assert.deepEqual(C.orderSources([], some([{ id: '9' }, { id: '1' }])).map(p => p.id), ['9', '1']);
 
-assert.equal(C.newSources({ sourceIds: ['1', '2'] }, [{ id: '1' }, { id: '2' }, { id: '9' }]), 1);
+assert.equal(C.newSources({ sourceIds: ['1', '2'] }, some([{ id: '1' }, { id: '2' }, { id: '9' }])), 1);
 });
 
 test("categorizePrompt uses a fixed list and numbers the items", () => {
-const p = C.categorizePrompt([{ username: 'kai', name: 'Kai 剪髮' }, post], ['美髮'], 'zh');
+const p = C.categorizePrompt(some([{ username: 'kai', name: 'Kai 剪髮' }, post]), ['美髮'], 'zh');
 assert.match(p, /from this list: 美髮\n/);
 assert.match(p, /exactly 2 Chinese characters/);
 const first = C.categorizePrompt([post], [], 'zh');
 assert.match(first, /from this list: 行銷, 商業, .*, 運動, 其他\n/);
-assert.equal(first.match(/from this list: (.*)\n/)[1].split(', ').length, 15);
+assert.equal(first.match(/from this list: (.*)\n/)![1].split(', ').length, 15);
 assert.doesNotMatch(first, /Keep the total/);
 assert.match(p, /\n1\. @kai Kai 剪髮\n2\. @hairbykai: /);
 });
 
 test("applyCategories holds new names to the naming rule", () => {
-const named = [{}, {}, {}, {}];
+const named = some([{}, {}, {}, {}]);
 C.applyCategories(named, { 1: '滑雪', 2: '心靈療癒', 3: '自我提升', 4: '行銷商業' }, ['自我提升'], 'zh');
 assert.deepEqual(named.map(x => x.cat), ['滑雪', '其他', '自我提升', '其他']);
-const english = [{}, {}];
+const english = some([{}, {}]);
 C.applyCategories(english, { 1: 'Home Decor', 2: 'Arts and Crafts' }, [], 'en');
 assert.deepEqual(english.map(x => x.cat), ['Home Decor', 'Other']);
 });
@@ -164,7 +166,7 @@ test("summaryPrompt: sources, a fixed budget and the user instructions", () => {
 assert.match(C.summaryPrompt('美髮', [post], 'en'), /\[1\] @hairbykai: .*\[image: text: 剪髮步驟/);
 assert.doesNotMatch(C.summaryPrompt('美髮', [post], 'en'), /instructions from the user|Previous digest/);
 const long = 'x'.repeat(5000);
-const big = Array.from({ length: 200 }, (_, i) => ({ id: String(i), user: 'u', caption: long, alt: long }));
+const big = some(Array.from({ length: 200 }, (_, i) => ({ id: String(i), user: 'u', caption: long, alt: long })));
 assert.ok(C.summaryPrompt('T', big, 'zh').length < 75000, 'summary prompt over budget');
 assert.ok(C.summaryPrompt('T', big.slice(0, 3), 'zh').includes('x'.repeat(1500)));
 const refine = C.summaryPrompt('美髮', [post], 'zh', ['用底層邏輯收斂', '合併同質內容'], '• 舊摘要 [1]');
@@ -173,9 +175,9 @@ assert.match(refine, /Previous digest.*\n• 舊摘要 \[1\]/);
 });
 
 test("matches searches every field, case-insensitively", () => {
-assert.ok(C.matches({ username: 'KaiHair', name: '' }, 'kaih'));
-assert.ok(C.matches({ user: 'x', caption: '', alt: '', cat: '滑雪' }, '滑雪'));
-assert.ok(!C.matches({ user: 'x', caption: 'abc' }, 'zzz'));
+assert.ok(C.matches(some([{ username: 'KaiHair', name: '' }])[0], 'kaih'));
+assert.ok(C.matches(some([{ user: 'x', caption: '', alt: '', cat: '滑雪' }])[0], '滑雪'));
+assert.ok(!C.matches(some([{ user: 'x', caption: 'abc' }])[0], 'zzz'));
 });
 
 test("smallTopics and mergeSmall move small topics into big ones", () => {
@@ -185,7 +187,7 @@ assert.deepEqual(C.smallTopics(many('喜劇', 2), 'zh').small, []);
 const smallSums = { 喜劇: [{ id: 'd1', text: 't', sourceIds: [] }], 玩具: [{ id: 'd2', text: 't', sourceIds: [] }] };
 assert.equal(C.mergeSmall(pool, smallSums, { 喜劇: '娛樂', 玩具: '娛樂', 滑雪: '不存在' }, ['娛樂']), 3);
 assert.equal(pool.filter(x => x.cat === '娛樂').length, 9);
-assert.equal(pool.find(x => x.id === 'mx').cat, '玩具');
+assert.equal(pool.find(x => x.id === 'mx')?.cat, '玩具');
 assert.deepEqual(Object.keys(smallSums), ['玩具', '娛樂']);
 });
 
@@ -244,7 +246,7 @@ test("extractPrompt numbers posts across batches and parseClaims drops what it c
 test("missedPosts finds posts with real text and no claim, and skips near-empty ones", () => {
   const post = (caption: string) => ({ id: caption, code: 'c', user: 'a', caption, alt: '', type: 'post', takenAt: 0, pic: '', thumb: '' }) as C.Post;
   const long = '這則貼文有足夠的內容可以拆解出一個觀點，不應該被模型略過才對喔';
-  assert.deepEqual(C.missedPosts([post(long), post('#短'), post(long + '2')], [{ n: 1, kind: 'principle', text: '有' }]), [3]);
+  assert.deepEqual(C.missedPosts([post(long), post('#短'), post(long + '2')], [{ n: 1 }]), [3]);
 });
 
 test("claims keep who said it, and the editor sees it", () => {

@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./brand.css";
-@import "@fontsource-variable/geist";
 
 /* Flat theme, measured from React Bits Pro Application UI, Default style (docs/app-ui/app-shell, app-shell-1):
    monochrome neutrals, 1px hairlines instead of raised shadows, tinted hover and current states,

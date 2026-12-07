@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test, vi } from 'vitest';
 import '@/dev/mock';
-import type { Post } from '@/core';
+import { noBackFriends, type Post } from '@/core';
 
 let ai: (prompt: string) => Promise<string>;
 const prompts: string[] = [];
 vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), gemini: async (p: string) => { prompts.push(p); return ai(p); } }));
-const { moveItem, resortAll, sortRest } = await import('./actions');
+const { moveItem, resortAll, saveSettings, sortRest } = await import('./actions');
 const { db, ui } = await import('./store');
 
 const post = (id: string, cat?: string, manual?: boolean): Post => ({ id, code: id, user: 'u', caption: '', alt: '', type: 'image', takenAt: 0, pic: '', thumb: '', ...(cat && { cat }), ...(manual && { manual }) });
@@ -31,6 +31,12 @@ test('a topic picked by hand while the AI is sorting stays', async () => {
   ai = async () => { await moveItem(db.saved[0], '旅遊'); return '{"1":"美食","2":"美食"}'; };
   await sortRest();
   assert.deepEqual(cats(), ['旅遊', '美食']);
+});
+
+test('switching the AI language keeps the not-following-back list', async () => {
+  db.following = [{ id: '5', username: 'f', name: '', private: true, verified: false, mutual: false, pic: '', kind: 'person', checked: 1, cat: '好友' }];
+  await saveSettings({ ...db.settings, apiKey: '', lang: 'en' });
+  assert.deepEqual(noBackFriends(db.following, 'en').map(u => u.id), ['5']);
 });
 
 test('"Re-sort" sorts into the topics the user had', async () => {

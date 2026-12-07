@@ -5,7 +5,13 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, 'src'),
+      // brand.css is a shared copy that loads Inter. This app's font is Geist, so it loads that instead.
+      '@fontsource-variable/inter': '@fontsource-variable/geist',
+    },
+  },
   build: {
     target: 'chrome116',
     rollupOptions: {
