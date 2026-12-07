@@ -1,4 +1,4 @@
-import { uniqById } from '@/core';
+import { igGapMs, uniqById } from '@/core';
 import { checkCancel, Notice, pause } from './gemini';
 import { t } from './i18n';
 import { db, ui } from './store';
@@ -12,8 +12,6 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 // Injected into an instagram.com tab: same origin, so the user's own login applies and
 // we never see their password. Must be self-contained: chrome.scripting serializes only this
 // function's source, so no outer variables, imports or helpers.
-// One page per call, so the extension drives the loop and can report progress and stop on Cancel.
-// 'followsMe' searches the user's followers for one account: `maxId` is then "<id> <username>".
 async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
   const cookie = (n: string) => document.cookie.match('(?:^|; )' + n + '=([^;]*)')?.[1];
   const headers = { 'X-IG-App-ID': '936619743392459', 'X-CSRFToken': cookie('csrftoken') || '', 'X-Requested-With': 'XMLHttpRequest' };
@@ -26,7 +24,6 @@ async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
   if (!uid) return { error: 'not_logged_in', items: [] };
   if (kind === 'me') return { items: [], uid: String(uid) };
 
-  // The first page of a follow list also reads the account's counts, so progress can show a percentage.
   // IG gives no count for saved posts.
   let total: number | undefined;
   if (!maxId && (kind === 'following' || kind === 'followers')) {
@@ -73,11 +70,9 @@ async function igTab() {
 
 type Tab = Awaited<ReturnType<typeof igTab>>;
 
-/** A list read that has not been handed to db yet. It survives a closed page, so the next sync goes on from `next`. */
 interface Reading<S> { uid: string; updatedAt: number; pages: number; items: S[]; next: string; total?: number; done?: boolean }
 const keyOf = (kind: Kind) => `reading:${kind}`;
-// Counted from the last progress, so someone who syncs once a day still gets to the end. A complete list goes stale sooner.
-const KEEP_MS = 7 * 864e5;
+const KEEP_AFTER_LAST_PAGE_MS = 7 * 864e5;
 const KEEP_DONE_MS = 864e5;
 const HANG_MS = 120_000;
 const SAVE_EVERY = 10;
@@ -90,13 +85,11 @@ async function keep(kind: Kind, r: Reading<unknown>) {
   if (kind === 'following') ui.unfinished = { n: r.items.length, total: r.total };
 }
 
-/** Call once the list is safely in db. Without arguments, drops every unfinished read. */
 export async function dropReadings(...kinds: Kind[]) {
   await chrome.storage.local.remove((kinds.length ? kinds : ['saved', 'following', 'followers'] as Kind[]).map(keyOf));
   if (!kinds.length || kinds.includes('following')) ui.unfinished = null;
 }
 
-/** One page, or undefined when the tab gave nothing: gone, navigated away, frozen, or the request failed in it. */
 async function inject(tab: Tab, kind: Ask, next: string) {
   const page = chrome.scripting.executeScript({ target: { tabId: tab.id }, func: igPage, args: [kind, next] }) as Promise<{ result?: IgPage }[]>;
   // A frozen tab never answers; the race also lets Stop through at once.
@@ -105,10 +98,6 @@ async function inject(tab: Tab, kind: Ask, next: string) {
 
 type Get = (kind: Ask, next: string) => Promise<IgPage>;
 
-/**
- * Runs `fn` with an Instagram tab. `get` retries lost connections and server errors, and throws on an Instagram limit,
- * a logout or a dead tab. Any other refusal comes back as `error`. `once` is a single try.
- */
 async function withIg<T>(fn: (get: Get, once: (kind: Ask, next: string) => Promise<IgPage | undefined>) => Promise<T>): Promise<T> {
   let tab = await igTab();
   const once = async (kind: Ask, next: string) => {
@@ -127,7 +116,6 @@ async function withIg<T>(fn: (get: Get, once: (kind: Ask, next: string) => Promi
       await pause(RETRY_SECONDS[tries] * 1000);
       checkCancel();
       const fresh = await igTab();
-      // Ours is closed only while it still shows Instagram: the user may have taken it over for something else.
       if (tab.created && fresh.id !== tab.id) {
         const old = tab.id;
         chrome.tabs.get(old).then(x => { if (x.url?.startsWith('https://www.instagram.com/')) return chrome.tabs.remove(old); }).catch(() => {});
@@ -143,27 +131,19 @@ async function withIg<T>(fn: (get: Get, once: (kind: Ask, next: string) => Promi
   }
 }
 
-// ponytail: 2-5 s between requests, about a person scrolling. Don't shorten; IG rate-limits these endpoints.
-const breathe = (n: number) => pause(2000 + Math.random() * 3000 + (n % REST_EVERY ? 0 : 20_000));
+const breathe = (n: number) => pause(igGapMs() + (n % REST_EVERY ? 0 : 20_000));
 
-/**
- * Reads a list page by page until it reaches an id in `known`, runs out, or hits `maxPages`, and continues a read
- * that was cut off in the last week, or one that hit a lower `maxPages`.
- * Refuses any account but the one db holds.
- * `cut`: Instagram has more than was read. The caller drops the stored read with dropReadings() once db holds the list.
- */
 export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw: R) => S, known: string[], maxPages: number,
   onPage: (n: number, total: number | undefined, capShare: number, resumed: boolean) => void): Promise<{ items: S[]; total?: number; cut: boolean; uid: string; pages: number }> {
   const seen = new Set(known);
   const blank = (): Reading<S> => ({ uid: '', updatedAt: Date.now(), pages: 0, items: [], next: '' });
   const stored = (await chrome.storage.local.get(keyOf(kind)))[keyOf(kind)] as Reading<S> | undefined;
-  let r = stored && Date.now() - stored.updatedAt < (stored.done ? KEEP_DONE_MS : KEEP_MS) ? stored : blank();
+  let r = stored && Date.now() - stored.updatedAt < (stored.done ? KEEP_DONE_MS : KEEP_AFTER_LAST_PAGE_MS) ? stored : blank();
   let resumed = r.pages > 0;
   await withIg(async (get, once) => {
     try {
       if (resumed) {
         const me = await once('me', '');
-        // No answer proves nothing, so progress stays and each page checks the account. A complete list has no page left to check.
         if (!me?.uid && (r.done || r.pages >= maxPages)) throw new Error(t(me ? 'loginFirst' : 'igFailed'));
         if (me?.uid && me.uid !== r.uid) { r = blank(); resumed = false; }
       }
@@ -177,7 +157,6 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
           continue;
         }
         if (page.error) throw new Error(t('igRefused', page.error));
-        // Mixed with another account's lists, the stored topics would be lost.
         if (db.lastSync.uid && page.uid !== db.lastSync.uid) throw new Notice(t('otherAccount'), true);
         resumed = false;
         const batch = (page.items as R[]).map(slim);
@@ -205,14 +184,9 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
 
 export type Person = { id: string; username: string };
 
-/**
- * Looks each person up in the logged-in user's own follower list. `control` is a known follower, looked up first: when the
- * search misses even them, an empty result means nothing, so nobody is judged and this returns false.
- * It also returns false after REFUSED_IN_A_ROW refusals in a row.
- */
-export const followsMe = (people: Person[], control: Person, onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => withIg(async get => {
+export const followsMe = (people: Person[], knownFollower: Person, onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => withIg(async get => {
   const ask = (p: Person) => get('followsMe', `${p.id} ${p.username}`);
-  if (!(await ask(control)).followsMe) return false;
+  if (!(await ask(knownFollower)).followsMe) return false;
   let refused = 0;
   for (const [i, p] of people.entries()) {
     await breathe(i + 1);

@@ -55,7 +55,6 @@ function Card({ p, cats }: { p: Post; cats: string[] }) {
         ? <img src={src} alt="" className="absolute inset-0 size-full rounded-[inherit] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
         : <p className="absolute inset-0 line-clamp-[9] p-4 pr-10 text-sm leading-6 text-muted-foreground">{p.caption || p.alt}</p>}
       {picking
-        // While picking, the whole card ticks the post instead of opening it on Instagram.
         ? <button role="checkbox" aria-checked={on} aria-label={t('pickPost', p.user)} onClick={toggle}
             className="absolute inset-0 z-30 rounded-xl focus-visible:outline-offset-[-2px]">
             <span className={cn('absolute top-3 left-3 grid size-6 place-items-center rounded-md border-2 shadow-md transition-colors duration-[120ms]',

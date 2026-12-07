@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import '@/dev/mock';
 
-Object.assign(globalThis, { caches: { open: async () => ({ keys: async () => [] }) } }); // Node has none; sync checks it for covers
+Object.assign(globalThis, { caches: { open: async () => ({ keys: async () => [] }) } });
 const friend = (pk: number) => ({ pk, username: 'u' + pk, full_name: '', is_private: true });
 let follows = [1, 2];
 let followers: { read: number[]; cut: boolean; total?: number };
@@ -63,7 +63,7 @@ test('the list pops up once per follow-list read, and a sync that failed after t
   quotaOut = false;
   assert.equal(await opens(), true, 'same day, not shown yet');
   assert.equal(await opens(), false, 'same day, already shown');
-  Object.assign(db.lastSync, { following: 1, noBackShown: 1 }); // shown for a read long ago
+  Object.assign(db.lastSync, { following: 1, noBackShown: 1 });
   assert.equal(await opens(), true, 'lists were read again');
 });
 

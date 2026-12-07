@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import '@/dev/mock';
 
-Object.assign(globalThis, { caches: { open: async () => ({ keys: async () => [] }) } }); // Node has none; sync checks it for images
+Object.assign(globalThis, { caches: { open: async () => ({ keys: async () => [] }) } });
 const ig = { following: [] as number[], cut: false, followersFail: false };
 vi.mock('./ig', () => ({
   dropReadings: async () => {},

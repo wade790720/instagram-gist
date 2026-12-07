@@ -1,8 +1,3 @@
-// Stress test: the built extension in a real Chromium against a fake Instagram and Gemini.
-//   npm run build && node scripts/stress.mjs [clean|faults|limits|refused|famous|upgrade|all]     (default: all)
-// Every host name resolves to the fake server, so no real account or quota is touched.
-// Waits run SPEED times faster than real (default 60). SPEED=1 runs in real time, about 25 minutes, with the app's tab in the background.
-// PRIVATE_EVERY=1 makes every follow private, the most AI calls one sync can need.
 // Needs a Chromium that can load unpacked extensions (branded Chrome cannot): set CHROMIUM, or have Playwright's. Needs openssl.
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -32,7 +27,7 @@ const user = i => ({
   pk: 1000 + i, username: `user_${i}`, full_name: `使用者 ${i}`, is_private: i % PRIVATE_EVERY === 0, is_verified: i % 97 === 0,
   profile_pic_url: `${CDN}${i}.jpg?${'x'.repeat(330)}`, // real ones are about this long
 });
-const followsBack = i => i % 5 < 3; // used only by `famous`, whose first followers are strangers
+const followsBack = i => i % 5 < 3;
 const post = i => ({
   media: {
     id: `${900000 + i}_1`, pk: 900000 + i, code: 'C' + i, user: { username: `user_${i % 200}`, profile_pic_url: `${CDN}${i % 200}.jpg` }, media_type: 1, taken_at: 1,
@@ -40,7 +35,6 @@ const post = i => ({
   },
 });
 
-/** The fake hosts. `fault(kind, offset)` may return 'drop' or an HTTP status; `quota` is how many Gemini calls are left. */
 const world = { followers: 900, follows: FOLLOWS, fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0 };
 function handle(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
@@ -51,8 +45,8 @@ function handle(req, res) {
   if (url.pathname.endsWith('/info/')) return json({ user: { following_count: world.follows, follower_count: world.followers } });
   if (url.pathname.includes('/friendships/show')) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!DOCTYPE html>'); } // as the real site does
   const query = url.searchParams.get('query');
-  if (query) { // the follower dialog's search
-    const i = Number(query.slice(5)); // user_<i>
+  if (query) {
+    const i = Number(query.slice(5));
     const stranger = i >= 50_000;
     const fault = !stranger && world.fault('search', world.asked.length);
     if (fault) return json({ message: 'fault' }, fault);
@@ -93,12 +87,11 @@ function ai(req, url, json) {
 const tmp = mkdtempSync(join(tmpdir(), 'ig-stress-'));
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=fake', '-keyout', join(tmp, 'k.pem'), '-out', join(tmp, 'c.pem')],
   { stdio: 'ignore', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
-const ext = join(tmp, 'ext'); // a copy, so a rebuild during a long run changes nothing
+const ext = join(tmp, 'ext');
 cpSync(join(ROOT, 'dist'), ext, { recursive: true });
 const server = createServer({ key: readFileSync(join(tmp, 'k.pem')), cert: readFileSync(join(tmp, 'c.pem')) }, handle);
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 
-/** One browser with a fresh profile. Returns helpers bound to the extension's page. */
 async function browser() {
   const profile = mkdtempSync(join(tmp, 'p-'));
   const proc = spawn(chromium(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`,
@@ -126,18 +119,18 @@ async function browser() {
   const b = {
     evaluate,
     async open() {
-      for (const t of await targets()) if (t.url.startsWith(appUrl)) await send('Target.closeTarget', { targetId: t.targetId }).catch(() => {}); // it may be closing already
+      for (const t of await targets()) if (t.url.startsWith(appUrl)) await send('Target.closeTarget', { targetId: t.targetId }).catch(() => {});
       target = (await send('Target.createTarget', { url: 'about:blank' })).targetId;
       session = (await send('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
       await send('Page.enable', {}, session);
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         const real = setTimeout; globalThis.setTimeout = (f, ms = 0, ...a) => real(f, ms / ${SPEED}, ...a);
         globalThis.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) __long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true });
-        globalThis.__toasts = new Set(); // sped-up timers dismiss toasts at once, so keep their text
+        globalThis.__toasts = new Set();
         new MutationObserver(() => document.querySelectorAll('[data-sonner-toast]').forEach(t => __toasts.add(t.innerText))).observe(document, { childList: true, subtree: true, characterData: true });` }, session);
       const started = Date.now();
       await send('Page.navigate', { url: appUrl }, session);
-      for (;;) { try { if (await evaluate(`return !!document.querySelector('header nav button')`)) break; } catch { /* navigating */ } if (Date.now() - started > 60000) throw new Error('app did not render'); await sleep(50); }
+      for (;;) { try { if (await evaluate(`return !!document.querySelector('header nav button')`)) break; } catch {} if (Date.now() - started > 60000) throw new Error('app did not render'); await sleep(50); }
       return Date.now() - started;
     },
     hide: async () => { await send('Target.createTarget', { url: 'about:blank' }); await sleep(500); return evaluate(`return document.visibilityState`); },
@@ -145,7 +138,6 @@ async function browser() {
     seed: () => evaluate(`await chrome.storage.local.set({ settings: { apiKey: 'fake', lang: 'zh', model: 'gemini-3.5-flash-lite', summaryModel: 'gemini-3.8-flash', followView: 'grid' } });`),
     press: () => evaluate(`document.querySelector('header button[aria-label="' + chrome.i18n.getMessage('sync') + '"]').click();`),
     running: () => evaluate(`return !!document.querySelector('header .animate-spin');`),
-    /** Waits for the current action to end and returns its toasts. */
     async settle(limit = 45 * 60_000) {
       await sleep(400);
       for (const from = Date.now(); await b.running();) { if (Date.now() - from > limit) throw new Error('still running: ' + await evaluate(`return document.querySelector('[aria-live=polite]')?.innerText`)); await sleep(250); }
@@ -360,6 +352,6 @@ try {
 } catch (e) { failed++; console.error('FAIL  crashed:', e); }
 server.closeAllConnections();
 server.close();
-try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch { /* Chromium may still hold a file */ }
+try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch {}
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

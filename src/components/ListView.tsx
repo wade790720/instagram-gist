@@ -22,7 +22,6 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
     </Empty>
   );
   const shown = (items as (User | Post)[]).filter(x => (!cat || x.cat === cat) && (!q || Core.matches(x, q)));
-  // Topics added in Settings have no posts yet but must be pickable, so they can get their first one.
   const cats = [...new Set([...Core.groupCounts(allItems()).map(([c]) => c), ...Object.keys(db.defs)])];
   if (!shown.length && q) return (
     <Empty text={t('noMatch', q)}>
@@ -49,7 +48,6 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
         <div className="mx-8 mt-2 flex flex-wrap items-center gap-3 text-sm text-text-secondary max-md:mx-4">
           <span className="min-w-0 flex-1">{t('friendsNoBack', shown.length, noBack.length, when(db.lastSync.following))}{open > 0 && ` ${t('noBackOpen', open)}`}</span>
           {noBack.length > 0 && (
-            // A plain button: the shared Button styles would override the caution tint.
             <button type="button" aria-pressed={onlyNoBack} onClick={() => setOnlyNoBack(!onlyNoBack)}
               className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] border px-3.5 text-sm font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
                 onlyNoBack
@@ -65,7 +63,6 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
   );
 }
 
-// Same card in both sizes. Compact drops the display name, which search and the tooltip still reach.
 function UserGrid({ users, cats, compact, friendsLabel }: { users: User[]; cats: string[]; compact: boolean; friendsLabel: string }) {
   const { n, sentinel } = useProgressive(users.length, compact ? 120 : 60);
   return (

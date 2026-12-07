@@ -14,7 +14,6 @@ import { CLASSROOM_URL } from './ClubLink';
 
 const postUrl = (code: string) => `https://www.instagram.com/p/${code}/`;
 
-// [n] source numbers become small chips that open the post; a number with no post stays plain text.
 function WithSources({ text, d }: { text: string; d: Digest }) {
   return text.split(/(\[\d+\])/).map((part, k) => {
     const n = part.match(/^\[(\d+)\]$/)?.[1];
@@ -100,7 +99,7 @@ function EditedNoteView({ d, note }: { d: Digest; note: Core.EditedNote }) {
           <h4 className="mb-1.5 text-xs font-medium text-muted-foreground">{t('noteResources')}</h4>
           <ul className="flex flex-col gap-1 text-sm text-text-secondary">
             {note.resources.map((r, k) => {
-              const past = Core.isPast(r.text, new Date().toLocaleDateString('sv')); // local YYYY-MM-DD
+              const past = Core.isPast(r.text, Core.localIsoDate());
               return <li key={k} className={cn(past && 'text-muted-foreground')}><WithSources text={Core.citedText(r)} d={d} />{past && <span className="note-count">{t('noteExpired')}</span>}</li>;
             })}
           </ul>
@@ -132,7 +131,6 @@ function EditedNoteView({ d, note }: { d: Digest; note: Core.EditedNote }) {
 
 export function TopicDigests({ cat }: { cat: string }) {
   const list = db.summaries[cat] || [];
-  // Digests of hand-picked posts don't cover the topic, so the topic can still get one of its own.
   const make = !list.some(d => !d.picked) && (
     <div className="flex items-center gap-3 rounded-xl border border-dashed border-line-strong px-4 py-3">
       <Sparkles className="size-4 text-muted-foreground" />

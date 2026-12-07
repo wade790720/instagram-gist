@@ -2,11 +2,6 @@
 @import "tw-animate-css";
 @import "./brand.css";
 
-/* Flat theme, measured from React Bits Pro Application UI, Default style (docs/app-ui/app-shell, app-shell-1):
-   monochrome neutrals, 1px hairlines instead of raised shadows, tinted hover and current states,
-   120ms transitions on cubic-bezier(0.2, 0, 0, 1), 0.98 press, Geist. Sizes and type stay a step roomier
-   than the measured 32px controls. brand.css, button.tsx and input.tsx are shared modules: everything
-   here overrides them from outside. */
 :root {
   --primary: #232323; --ring: #232323; --primary-text: #2b2b2b;
   --soft: color-mix(in oklab, var(--primary) 11%, var(--card));
@@ -86,7 +81,6 @@
   box-shadow: var(--shadow-border);
 }
 
-/* Fades whichever edge still has content to scroll to. Nothing fades when the list fits. */
 @property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes scroll-fade {
@@ -106,7 +100,6 @@
   p, li { text-wrap: pretty; }
   ::selection { background: color-mix(in oklab, var(--primary) 26%, transparent); }
   * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent; }
-  /* Tailwind's preflight gives buttons the arrow cursor; every clickable thing here gets the hand. */
   button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"], a[href], summary,
   label:has(> input[type="checkbox"]), input[type="checkbox"], [data-slot="select-trigger"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   :disabled, [aria-disabled="true"], [data-disabled] { cursor: not-allowed; }
@@ -114,7 +107,6 @@
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
 
-/* Buttons: flat, 8px corners, 120ms; a press shrinks to 0.98 in 60ms. */
 :is([data-slot="button"], [data-slot="alert-dialog-action"], [data-slot="alert-dialog-cancel"]) {
   border-radius: calc(var(--radius) - 2px);
   font-weight: 500;
@@ -155,7 +147,6 @@
 }
 :is([data-slot="button"], [data-slot="alert-dialog-action"], [data-slot="alert-dialog-cancel"]):disabled { box-shadow: none; }
 
-/* Fields: a hairline box; focus swaps the border to the accent and adds a faint 3px halo. */
 [data-slot="input"], [data-slot="select-trigger"] {
   height: 2.25rem;
   border-radius: calc(var(--radius) - 2px);
@@ -172,7 +163,6 @@
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
-/* Menus and dialogs: a hairline and one soft shadow; inner corners are the outer corner minus the padding. */
 [data-slot="dropdown-menu-content"], [data-slot="select-content"] {
   border-color: transparent;
   border-radius: 0.75rem;
@@ -199,8 +189,6 @@
   *, ::before, ::after { animation-iteration-count: 1 !important; }
 }
 
-/* Digest content has four meanings: key point, how it works, what to do, what to watch. The frame stays neutral.
-   Same values as brand-digest. -text is for words, the plain token for marks. */
 :root {
   --tone-key: #e48233; --tone-key-text: #974c02;
   --tone-method: #59a0f9; --tone-method-text: #2b64a8;
@@ -226,7 +214,6 @@
 .avatar-letter { background: oklch(0.9 0.04 var(--avatar-hue)); color: oklch(0.38 0.08 var(--avatar-hue)); }
 .dark .avatar-letter { background: oklch(0.3 0.05 var(--avatar-hue)); color: oklch(0.86 0.07 var(--avatar-hue)); }
 
-/* 引用編號：和創作者精選的 .md-cite 同一份 */
 .md-cite {
   display: inline-flex; align-items: center; justify-content: center; height: 1.45em; min-width: 1.45em; margin-inline: 1px; padding-inline: 0.25rem;
   border-radius: 0.3125rem; background: var(--row-active); color: var(--text-secondary);

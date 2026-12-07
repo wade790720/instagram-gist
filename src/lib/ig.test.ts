@@ -4,7 +4,6 @@ import '@/dev/mock';
 
 vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), pause: async () => {} }));
 
-// Fake IG: 10 accounts, 2 a page. `answer` can replace the reply to a page.
 type Page = { items: { pk: number }[]; next?: string; total?: number; uid?: string; error?: string };
 let answer: (from: number, nth: number) => Page | null | undefined;
 let uid = 'me';

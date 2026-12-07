@@ -126,7 +126,6 @@ function Panel({ title, help, footer, children }: { title: string; help: string;
   );
 }
 
-// Renaming onto an existing topic merges the two, so that asks first. A rename that doesn't happen puts the old name back.
 async function commitRename(field: HTMLInputElement, from: string, topics: string[]) {
   const to = field.value.trim();
   const merge = to !== from && topics.includes(to);
@@ -152,7 +151,6 @@ function TopicsPanel() {
         {topics.map(c => (
           <div key={c} className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
             <TopicDot cat={c} />
-            {/* key on the name: a rename remounts the field with the new value */}
             <Input key={'n' + c} defaultValue={c} aria-label={t('topicName')} className="w-32"
               onBlur={e => void commitRename(e.currentTarget, c, topics)}
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
@@ -180,7 +178,6 @@ function Row({ title, help, field, children }: { title: string; help: string; fi
   const Tag = field ? 'label' : 'div';
   return (
     <Tag className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-3 last:border-b-0 max-sm:flex-col max-sm:items-stretch">
-      {/* The label keeps room to read; a control too wide for the row wraps below it instead of squeezing it. */}
       <span className="min-w-56 flex-1">
         <span className="block font-medium">{title}</span>
         <span className="mt-0.5 block text-xs text-text-secondary">{help}</span>

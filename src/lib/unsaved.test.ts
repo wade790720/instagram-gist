@@ -3,12 +3,13 @@ import { beforeEach, test, vi } from 'vitest';
 import '@/dev/mock';
 import * as Core from '@/core';
 
-const ig = vi.hoisted(() => ({ list: [] as string[], fail: false, capShare: 0.02, caps: [] as number[] }));
+const ig = vi.hoisted(() => ({ list: [] as string[], fail: false, capShare: 0.02, caps: [] as number[], leftover: false }));
 vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), pause: async () => {} }));
 vi.mock('./ig', () => ({
-  dropReadings: async () => {},
+  dropReadings: async (...kinds: string[]) => { if (kinds.includes('saved')) ig.leftover = false; },
   fromIg: async (kind: string, slim: (raw: object) => object, known: string[], max: number, onPage: (n: number, total: undefined, capShare: number, resumed: boolean) => void) => {
     if (kind !== 'saved') return { items: [], cut: false, uid: 'me', pages: 1 };
+    ig.leftover = true;
     const stop = ig.list.findIndex(id => known.includes(id));
     const ids = stop < 0 ? ig.list : ig.list.slice(0, stop);
     if (!known.length) ig.caps.push(max);
@@ -36,6 +37,14 @@ test('all saved posts are checked once a day; other syncs read only recent pages
   ig.capShare = 1;
   await sync();
   assert.deepEqual(ig.caps, [50, 5]);
+});
+
+test('a failed check leaves no half-read list to continue, which could make a kept post look unsaved', async () => {
+  const { sync } = await setup(['1', '2'], ['1', '2']);
+  ig.fail = true;
+  await sync();
+  assert.deepEqual(ig.caps, [50]);
+  assert.equal(ig.leftover, false);
 });
 
 test('checkAll reads everything, then waits out a 10-minute cooldown', async () => {

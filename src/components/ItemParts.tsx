@@ -6,25 +6,20 @@ import { t } from '@/lib/i18n';
 import { useAvatar } from '@/lib/thumbs';
 import { cn } from '@/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { TopicDot } from './TopicDot';
+import { hueOf, TopicDot } from './TopicDot';
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
   const src = useAvatar(name);
   return src
     ? <img src={src} alt="" className={cn('size-7 shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10', className)} />
-    : <span aria-hidden style={{ '--avatar-hue': hue(name) } as CSSProperties}
+    : <span aria-hidden style={{ '--avatar-hue': hueOf(name) } as CSSProperties}
         className={cn('avatar-letter grid size-7 shrink-0 place-items-center rounded-full text-xs font-medium uppercase', className)}>{name.slice(0, 1)}</span>;
 }
 
-// 同名同色，和創作者精選的 CreatorSwitcher 同一條公式
-const hue = (s: string) => (40 + [...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 330, 7)) % 360;
-
 // modal={false}: a modal menu that opens a dialog ("New topic…") can leave the page unclickable.
 export function TopicPicker({ x, cats, overlay, className }: { x: Item; cats: string[]; overlay?: boolean; className?: string }) {
-  // 'cold' is a plain button: mounting the Radix menu up front made 600 cards render 6x slower (727 vs 117 ms, dev build).
   const [menu, setMenu] = useState<'cold' | 'open' | 'closed'>('cold');
   const cls = cn(
-    // One shape everywhere; only the fill changes so the label stays legible on a photo.
     'group/p flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-xs font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
     overlay
       ? 'bg-black/35 text-white backdrop-blur-sm hover:bg-black/50 data-[state=open]:bg-black/50'

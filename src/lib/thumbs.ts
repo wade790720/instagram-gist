@@ -25,12 +25,10 @@ export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: st
 
 // IG's CDN blocks <img> on other sites and its URLs expire, so sync downloads each avatar and cover
 // once while its URL is fresh (host_permissions allow the fetch).
-// ponytail: never refreshed once stored; a changed avatar stays old until "Delete all data".
 export async function imageJobs() {
   const cache = await caches.open(CACHE);
   const keys = await cache.keys();
   const covers = new Set(db.saved.map(p => key(p.id)));
-  // Covers of removed posts go. Avatars share the cache and stay.
   await Promise.all(keys.filter(r => !covers.has(r.url) && !r.url.startsWith(avatarKey(''))).map(r => cache.delete(r)));
   const have = new Set(keys.map(r => r.url));
   const want = new Map<string, string>();
@@ -45,16 +43,14 @@ export async function imageJobs() {
   });
 }
 
-/** Avatars used to sit in one storage entry that every page open read whole: 79 MB for 7,500 follows. */
 export async function moveAvatars(old: Record<string, string>) {
   const cache = await caches.open(CACHE);
-  for (const [name, data] of Object.entries(old)) try { await cache.put(avatarKey(name), await fetch(data)); } catch { /* one bad picture must not block the rest */ }
+  for (const [name, data] of Object.entries(old)) try { await cache.put(avatarKey(name), await fetch(data)); } catch {}
   await chrome.storage.local.remove(['avatars']);
   ui.thumbsVersion++;
   emit();
 }
 
-/** For the dev mock's sample covers. */
 export async function putCover(id: string, r: Response) {
   await (await caches.open(CACHE)).put(key(id), r);
 }

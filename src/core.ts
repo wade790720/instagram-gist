@@ -8,7 +8,6 @@ interface Tagged {
   pic: string;
 }
 export interface User extends Tagged { username: string; name: string; private: boolean; verified: boolean; mutual: boolean; kind?: 'person' | 'page';
-  /** When `mutual` was last confirmed. Without it, "not mutual" only means "not found yet". */
   checked?: number }
 export interface Post extends Tagged {
   code: string; user: string; caption: string; alt: string; type: PostType; takenAt: number;
@@ -27,7 +26,6 @@ export interface Digest {
   at?: number;
   prev?: Omit<Digest, 'prev'>;
   edited?: EditedNote;
-  /** Written from posts the user ticked: it keeps to those posts and never pulls in the rest of its topic. */
   picked?: boolean;
 }
 export type Summaries = Record<string, Digest[]>;
@@ -90,27 +88,22 @@ export const slimUser = (u: IgUser): User =>
 
 export const friendsLabel = (l: string) => lang(l).friends;
 export const noBackFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && u.checked);
-/** Friends whose follow-back is still an open question. */
 export const uncheckedFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && !u.checked);
 
 const RECHECK_AFTER = 7 * 864e5;
 const RECHECKS_PER_RUN = 10;
 /** Others report that Instagram blocks single lookups after about 40 in a row. */
 export const CHECKS_PER_RUN = 30;
-/** Who to ask Instagram about now: open questions first, then a few friends whose answer is the oldest. */
 export function friendsToCheck(users: User[], l: string, now: number) {
-  // Random, so accounts Instagram never answers for cannot block the rest by always coming first.
   const shuffle = (xs: User[]) => xs.map(u => ({ u, r: Math.random() })).sort((a, b) => a.r - b.r).map(x => x.u);
   const old = users.filter(u => u.cat === friendsLabel(l) && (u.mutual || u.checked) && (u.checked ?? 0) < now - RECHECK_AFTER)
     .sort((a, b) => (a.checked ?? 0) - (b.checked ?? 0)).slice(0, RECHECKS_PER_RUN);
   return [...shuffle(uncheckedFriends(users, l)), ...shuffle(old)].slice(0, CHECKS_PER_RUN);
 }
 
-/** Accounts that may each need a question to Instagram if the follower list is not read to its end. */
 export const maybeFriends = (users: User[], followerIds: Set<string>) =>
   users.filter(u => u.private && !u.verified && u.kind !== 'page' && !u.mutual && !u.checked && !followerIds.has(u.id));
 
-// Mutual and private is a friend outright. One signal alone also fits shops and creators, so the model checks those.
 const isFriend = (u: User) => !u.verified && ((u.mutual && u.private) || (u.kind === 'person' && (u.mutual || u.private)));
 
 export function labelFriends(users: User[], l: string) {
@@ -126,12 +119,6 @@ export function labelFriends(users: User[], l: string) {
   return n;
 }
 
-/**
- * What it means to be missing from the follower list that was read:
- * - all: does not follow back.
- * - most (it ended a little short of Instagram's count): probably does not, so ask, unless that was the last answer too.
- * - part (far from read): nothing, so the last answer stays.
- */
 export type Coverage = 'all' | 'most' | 'part';
 export function markFriends(users: User[], followerIds: Set<string>, l: string, read: Coverage, now: number) {
   for (const u of users) {
@@ -157,15 +144,18 @@ export function friendPrompt(users: User[]) {
   ].join('\n');
 }
 
-// "unsure" counts as a person only for a mutual follow: following each other is the stronger signal.
 export function applyFriendCheck(batch: User[], map: Record<string, unknown>, l: string) {
   batch.forEach((u, i) => {
     const v = map[String(i + 1)];
     if (v !== 'person' && v !== 'page' && v !== 'unsure') return;
     u.kind = v === 'person' || (v === 'unsure' && u.mutual) ? 'person' : 'page';
-    if (u.kind === 'person' && !u.manual) u.cat = lang(l).friends; // manual: moved by hand while the AI was answering
+    if (u.kind === 'person' && !u.manual) u.cat = lang(l).friends;
   });
 }
+
+// 2-5 s between requests, about a person scrolling. Don't shorten; IG rate-limits these endpoints.
+export const igGapMs = () => 2000 + Math.random() * 3000;
+export const localIsoDate = () => new Date().toLocaleDateString('sv');
 
 // IG's list paging can repeat an account or post across pages. First copy wins, order kept.
 export const uniqById = <T extends { id: string }>(xs: T[]): T[] => {
@@ -182,10 +172,6 @@ export function keepCats<T extends Tagged>(fresh: T[], old: T[]): T[] {
   });
 }
 
-/**
- * Stored posts that IG's saved list no longer has. `read` is that list from the top. When it was cut short
- * (`complete` false), only posts stored above the last known one read can be judged; older ones were never reached.
- */
 export function unsavedPosts(read: Post[], stored: Post[], complete: boolean): Post[] {
   const ids = new Set(read.map(p => p.id));
   const at = new Map(stored.map((p, i) => [p.id, i]));
@@ -205,12 +191,8 @@ export function itemText(x: Item, max = 300) {
   return `@${x.user}: ${clip(x.caption.replace(/\s+/g, ' '), max)}${alt}`;
 }
 
-// The model names categories freely only when nothing constrains it, and the first batch's style then
-// sticks: one run gave 2-character names, the next 4-character ones. So the list is fixed: the
-// user's own categories once there are any, the starting list before that.
 export function categorizePrompt(items: Item[], cats: string[], l: string, defs: Record<string, string> = {}) {
   const L = lang(l);
-  // 好友 comes from the follow graph, never from the text. On a first sync it can be the only category there is.
   const named = cats.filter(c => c !== L.friends);
   const list = named.length ? named : [...L.topics, L.other];
   return [
@@ -269,7 +251,7 @@ const fitsRule = (name: string, l: string) => (l === 'zh' ? [...name].length ===
 export function applyCategories(batch: Tagged[], map: Record<string, unknown>, known: string[] = [], l?: string) {
   let n = 0;
   batch.forEach((x, i) => {
-    if (x.cat) return; // moved by hand while the AI was answering
+    if (x.cat) return;
     const c = map[String(i + 1)];
     if (typeof c !== 'string' || !c.trim()) return;
     const name = c.trim();
@@ -279,7 +261,6 @@ export function applyCategories(batch: Tagged[], map: Record<string, unknown>, k
   return n;
 }
 
-// ponytail: the friend label is fixed, so a renamed 好友 comes back for non-manual follows on the next daily refetch.
 export function renameCat(items: Tagged[], summaries: Summaries, from: string, to: string) {
   let n = 0;
   for (const x of items) if (x.cat === from) { x.cat = to; n++; }
@@ -291,25 +272,18 @@ export function renameCat(items: Tagged[], summaries: Summaries, from: string, t
 }
 
 const SMALL = 5;
-/**
- * Topics the AI sorts into. Once anything is sorted, the user's own topics plus the ones they added in Settings;
- * before that, the starter list plus the added ones, so one added topic never replaces the whole starter list.
- * `starters` keeps the starter list on offer even after something is sorted. `keep` counts as used topics.
- */
 export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string, starters = false, keep: string[] = []) {
   const L = lang(l);
   const used = [...keep, ...groupCounts(items).map(([c]) => c)].filter(c => c !== L.friends);
   return [...new Set([...used, ...(starters || !used.length ? [...L.topics, L.other] : []), ...Object.keys(defs)])];
 }
 
-/** The topics a re-sort sorts into. None after a change of language: the names are then in the old one, so a new list starts. */
 export function topicsToKeep(items: Tagged[], defs: Record<string, string>, l: string, starters: boolean) {
   const used = groupCounts(items).map(([c]) => c);
   const chinese = used.filter(c => /\p{Script=Han}/u.test(c)).length;
   return (l === 'zh' ? chinese * 2 >= used.length : chinese * 2 <= used.length) ? sortTopics(items, defs, l, starters) : [];
 }
 
-/** `keep` names topics the user set up in Settings; they are never merged away for being small. */
 export function smallTopics(items: Tagged[], l: string, keep: string[] = []) {
   const L = lang(l);
   const counts = groupCounts(items).filter(([c]) => c !== L.other && c !== L.friends && !keep.includes(c));
@@ -388,7 +362,6 @@ export function normalizeSummaries(all: Record<string, Digest[] | Omit<Digest, '
   return all as Summaries;
 }
 
-/** One line of a digest, parsed for layout. `lead` is a short label before a colon ("刻滑：…"). */
 export type DigestTone = keyof typeof LANGS.zh.tones;
 export interface DigestLine { depth: 0 | 1; bullet: boolean; tone?: DigestTone; lead?: string; body: string }
 
@@ -417,14 +390,12 @@ export interface Claim { n: number; kind: ClaimKind; who?: string; text: string 
 export type SkipWhy = 'teaser' | 'promo' | 'offtopic' | 'risky';
 export interface Skipped { n: number; why: SkipWhy }
 export interface NotePoint { text: string; sources: number[]; kind?: ClaimKind; steps?: string[] }
-/** A digest an editor would sign: one thesis, chapters that are claims, and the rest kept apart from the knowledge. */
 export interface EditedNote {
   thesis: string;
   chapters: { claim: string; points: NotePoint[] }[];
   tensions: { a: NotePoint; b: NotePoint }[];
   actions: string[];
   resources: NotePoint[];
-  /** Ideas from posts the edited text never cites, so cutting can't silently lose a saved post. */
   rest?: NotePoint[];
   skipped?: Partial<Record<SkipWhy, number[]>>;
   thin: number;
@@ -440,7 +411,6 @@ export function extractPrompt(posts: Post[], numbers: number[], l: string, cat: 
     '- Every post goes in claims or in skipped.',
     '- A claim must state the idea itself. A hook that only promises it, like "3 sentences that beat 90% of people" or "follow along as we break it down", is not a claim.',
     '- One plain sentence that states an opinion IS a claim, like "the market buys certainty, not products". When unsure between a claim and a teaser, make it a claim: the editor cuts weak ones later.',
-    // No topic for a digest of hand-picked posts: the user chose them, so none is off-topic.
     `- skipped.why: "teaser" = the idea is only in the video or images, "promo" = it only pushes a course, link, DM or giveaway${cat ? `, "offtopic" = it does not belong under "${cat}"` : ''}.`,
     '- One idea per claim, but a named framework or step list stays whole in one claim, with every step.',
     '- Copy exact numbers, names, formulas, tools and steps. Never soften them into a general statement.',
@@ -465,7 +435,6 @@ export function parseClaims(raw: Record<string, unknown>, total: number): Claim[
 }
 
 const SKIP_WHYS: SkipWhy[] = ['teaser', 'promo', 'offtopic'];
-// shortcut: keyword match on the post, so a finance topic loses these too; add a per-topic rule if people want them.
 export const isRisky = (p: Post) => /信貸|質押|貸款|買借死/.test(p.caption + p.alt);
 export function parseSkipped(raw: Record<string, unknown>, total: number): Skipped[] {
   return list(raw.skipped).flatMap(s => {
@@ -475,18 +444,14 @@ export function parseSkipped(raw: Record<string, unknown>, total: number): Skipp
   });
 }
 
-/** Skipped posts by reason. A post that also produced a claim was used, so it is not listed. */
 export function groupSkipped(skipped: Skipped[], claims: Claim[]) {
   const used = new Set(claims.map(c => c.n));
   const out: Partial<Record<SkipWhy, number[]>> = {};
-  // A post asked about twice can get two labels; the later answer wins.
   for (const [n, why] of new Map(skipped.map(s => [s.n, s.why]))) if (!used.has(n)) (out[why] ||= []).push(n);
   return out;
 }
 
-/** 1-based numbers of posts with real text that the model neither used nor skipped, to ask about once more. */
 export function missedPosts(posts: Post[], done: { n: number; why?: SkipWhy }[]) {
-  // A long caption is not a teaser, whatever the model called it.
   const wordy = (p: Post) => (p.caption + p.alt).replace(/#\S+/g, '').trim().length >= 120;
   const covered = new Set(done.filter(d => !(d.why === 'teaser' && wordy(posts[d.n - 1]))).map(d => d.n));
   return posts.flatMap((p, i) => (!covered.has(i + 1) && (p.caption + p.alt).trim().length >= 30 ? [i + 1] : []));
@@ -527,22 +492,20 @@ export function editPrompt(cat: string, claims: Claim[], l: string, today: strin
   ].join('\n');
 }
 
-// Models often write the steps into the sentence above the list as well; keep only the lead-in.
-function stepsIntro(text: string, steps: string[]) {
+function withoutRepeatedSteps(text: string, steps: string[]) {
   const at = text.indexOf(steps[0].slice(0, 4));
   if (steps.length < 2 || at < 2 || !text.includes(steps[1].slice(0, 4))) return text;
   const intro = text.slice(0, at).replace(/[\s：:，,、]*(?:結構)?(?:包含|包括|如下)?[\s：:，,、]*(?:step\s*1|第一步|1[.、])?[\s：:，,、]*$/i, '');
   return intro.length >= 2 ? intro : text;
 }
 
-// A point with no valid source is dropped: every line in a note must lead back to a real post.
 function parsePoint(v: unknown, total: number): NotePoint | null {
   const o = v as Record<string, unknown>;
   const text = str(o?.text);
   const sources = [...new Set(list(o?.sources).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= total))];
   if (!text || !sources.length) return null;
   const steps = list(o.steps).map(str).filter(Boolean);
-  return { text: steps.length ? stepsIntro(text, steps) : text, sources, ...(CLAIM_KINDS.includes(o.kind as ClaimKind) && { kind: o.kind as ClaimKind }), ...(steps.length && { steps }) };
+  return { text: steps.length ? withoutRepeatedSteps(text, steps) : text, sources, ...(CLAIM_KINDS.includes(o.kind as ClaimKind) && { kind: o.kind as ClaimKind }), ...(steps.length && { steps }) };
 }
 
 export function parseNote(raw: Record<string, unknown>, total: number, thin: number): EditedNote | null {
@@ -570,7 +533,6 @@ export function parseNote(raw: Record<string, unknown>, total: number, thin: num
   };
 }
 
-/** Rules a draft can be checked against in code. The model breaks them on some runs, so it gets one chance to fix them. */
 export function noteProblems(note: EditedNote) {
   const lone = note.chapters.filter(c => c.points.length < 2).map(c => c.claim);
   const double = note.chapters.filter(c => /[，,]|並(?!不|非)|\band\b/i.test(c.claim)).map(c => c.claim);
@@ -583,13 +545,11 @@ export function noteProblems(note: EditedNote) {
   ];
 }
 
-/** Claims from posts the note never cites. Kept apart so the main text can stay edited. */
 export function leftOver(note: EditedNote, claims: Claim[]): NotePoint[] {
   const used = new Set([...note.chapters.flatMap(c => c.points), ...note.tensions.flatMap(x => [x.a, x.b]), ...note.resources].flatMap(p => p.sources));
   return claims.filter(c => !used.has(c.n)).map(c => ({ text: c.who ? `${c.who}：${c.text}` : c.text, sources: [c.n], kind: c.kind }));
 }
 
-/** True when a text's latest full date (2026年5月30日, 2026/5/30, 2026-05-30) is before today. */
 export function isPast(text: string, today: string) {
   const dates = [...text.matchAll(/(20\d{2})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})/g)]
     .map(([, y, m, d]) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`).sort();
@@ -599,7 +559,6 @@ export function isPast(text: string, today: string) {
 const cited = (p: NotePoint) => `${p.text} ${p.sources.map(n => `[${n}]`).join('')}`;
 export const citedText = cited;
 
-/** Plain text of a note, kept in Digest.text so revisions can build on it. */
 export function noteToText(note: EditedNote) {
   return [
     note.thesis,
@@ -616,7 +575,6 @@ export function orderSources(prevIds: string[], posts: Post[]): Post[] {
   return prevIds.map(id => byId.get(id)).filter((p): p is Post => !!p).concat(posts.filter(p => !had.has(p.id)));
 }
 
-/** An old digest's text with its [n] numbers moved to `posts`, the list its next version cites. Numbers of dropped posts go. */
 export function renumber(text: string, oldIds: string[], posts: Pick<Post, 'id'>[]) {
   const at = new Map(posts.map((p, i) => [p.id, i + 1]));
   return text.replace(/\[(\d+)\]/g, (m, n) => {
@@ -626,7 +584,6 @@ export function renumber(text: string, oldIds: string[], posts: Pick<Post, 'id'>
   });
 }
 
-/** The posts a digest is written from: a picked digest keeps its own posts, a topic digest takes the whole topic. */
 export function digestPosts(cat: string, old: Pick<Digest, 'sourceIds' | 'picked'> | undefined, saved: Post[]): Post[] {
   if (!old?.picked) return orderSources(old?.sourceIds || [], saved.filter(p => p.cat === cat));
   const byId = new Map(saved.map(p => [p.id, p]));
@@ -650,8 +607,6 @@ const tierOf = (name: string): ModelTier | undefined =>
   /-pro\b/.test(name) ? 'quality' : /-flash-lite\b/.test(name) ? 'quota' : /-flash\b/.test(name) ? 'balanced' : undefined;
 const versionOf = (name: string) => Number(/^gemini-(\d+(?:\.\d+)?)/.exec(name)?.[1] ?? 0);
 
-/** Text models from ListModels, newest first, pro then flash then lite. Previews, TTS, image and other
- *  special-purpose variants are left out. Names in `keep` (the saved choices) are always listed. */
 export function modelOptions(names: string[], keep: string[]): { name: string; tier?: ModelTier }[] {
   const ok = names.map(n => n.replace(/^models\//, '')).filter(n => {
     const v = versionOf(n);
@@ -666,8 +621,8 @@ export function modelOptions(names: string[], keep: string[]): { name: string; t
       || a.name.localeCompare(b.name));
 }
 
-// Pro is left out so an automatic switch never lands on the priciest model; 2.x answers 404 for newer keys.
 export function backupModels(names: string[]) {
-  const options = modelOptions(names, []).filter(o => versionOf(o.name) >= 3);
+  const hasVersion = (name: string) => versionOf(name) > 0;
+  const options = modelOptions(names, []).filter(o => hasVersion(o.name));
   return (['quota', 'balanced'] as ModelTier[]).flatMap(tier => options.filter(o => o.tier === tier).map(o => o.name));
 }

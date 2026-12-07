@@ -63,7 +63,6 @@ function StatusBar() {
   );
 }
 
-// Time left from the pace so far; hidden until there is enough of it to mean something.
 function eta(p: number) {
   const spent = Date.now() - ui.phaseAt;
   const gained = p - ui.phaseFrom;
@@ -74,7 +73,6 @@ function eta(p: number) {
 
 function RunPanel() {
   const [, tick] = useState(0);
-  // The estimate is a clock; without this it freezes between progress updates (IG pauses, long AI calls).
   useEffect(() => {
     if (!ui.busy) return;
     const id = setInterval(() => tick(n => n + 1), 1000);
@@ -121,7 +119,6 @@ function TidyDialog() {
           <AlertDialogTitle className="text-base font-semibold">{t('tidy')}</AlertDialogTitle>
           <AlertDialogDescription>{plan?.merges.length ? t('tidyMergeHint') : t('tidyNoMerge')}</AlertDialogDescription>
         </AlertDialogHeader>
-        {/* Only the list scrolls, so Apply and Cancel stay in view however long the plan is. */}
         <div className="scroll-fade -mx-6 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-6">
         {plan?.merges.map(([from, to]) => (
           <label key={from} className="flex flex-wrap items-center gap-2">
@@ -164,7 +161,6 @@ function NoBackDialog() {
   );
 }
 
-// Its own component: it mounts with the dialog, so the progressive list finds its sentinel.
 function NoBackList({ list }: { list: User[] }) {
   const { n, sentinel } = useProgressive(list.length, 60);
   return (

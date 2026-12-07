@@ -1,10 +1,5 @@
-// Error reporting module: keeps the last errors of this page and sends new ones to the error inbox
-// (router.tekuei.com), where a daily AI routine picks them up. Sending is on by default; the member
-// can turn it off in settings (ReportProblem).
 // The same file lives in instagram-gist, jev-model-router and brand-digest-extension: change all three.
 // instagram-gist is ahead: sendReport() replaces the emailed report. Bring the other two up to it.
-// Stores and sends no user content: URLs lose their query (API keys travel there), long tokens are
-// masked, messages are cut to 200 characters. The inbox repeats these rules.
 const KEY = 'errorLog';
 const CONSENT_KEY = 'errorReporting';
 const MAX = 20;
@@ -18,7 +13,7 @@ export const clean = (text: string) =>
   text.replace(/(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/g, '$1').replace(/[A-Za-z0-9_-]{24,}/g, '[…]').slice(0, 200);
 
 let tool = 'unknown';
-const memory: ErrorEntry[] = []; // `npm run dev` pages without chrome.storage
+const memory: ErrorEntry[] = [];
 const hasStorage = () => !!globalThis.chrome?.storage;
 const meta = () => ({
   tool,
@@ -34,21 +29,18 @@ export async function getReporting(): Promise<Consent> {
   return hasStorage() ? ((await chrome.storage.local.get([CONSENT_KEY]))[CONSENT_KEY] as Consent) : undefined;
 }
 
-/** The member's choice in settings. Turning it back on also sends the errors already in the log. */
 export async function setReporting(on: boolean) {
   if (hasStorage()) await chrome.storage.local.set({ [CONSENT_KEY]: on ? 'on' : 'off' });
   if (on) send((await load()).slice(-10));
 }
 
 function send(entries: ErrorEntry[]) {
-  if (import.meta.env.DEV || !entries.length) return; // errors while developing stay out of the inbox
+  if (import.meta.env.DEV || !entries.length) return;
   const body = JSON.stringify({ ...meta(), entries: entries.map(({ message, where }) => ({ message, where })) });
   // A plain string body is a CORS "simple request": no preflight and no extra host permission.
-  // The reply is opaque and not needed. Never log a failure here: console.error feeds record().
   fetch(ENDPOINT, { method: 'POST', mode: 'no-cors', body }).catch(() => {});
 }
 
-/** The member pressed "Report a problem": send the recent log now, even with automatic sending off. False if the network refused. */
 export async function sendReport() {
   if (import.meta.env.DEV) return true;
   const entries = (await load()).slice(-10).map(({ message, where }) => ({ message, where }));
@@ -61,13 +53,11 @@ export async function record(error: unknown, where = 'page') {
   const log = [...(await load()), entry].slice(-MAX);
   if (hasStorage()) await chrome.storage.local.set({ [KEY]: log });
   else memory.splice(0, memory.length, ...log);
-  if ((await getReporting()) !== 'off') send([entry]); // on unless the member turned it off
+  if ((await getReporting()) !== 'off') send([entry]);
 }
 
-/** Call once per page, first thing, with the tool's id: uncaught errors, rejected promises and console.error land in the log. */
 export function captureErrors(toolId: 'ig-sorter' | 'brand-digest' | 'jev-model-router') {
   tool = toolId;
-  // `.catch`: a failing log write must not raise a new error, or the handlers would loop.
   addEventListener('error', (e) => void record(e.error ?? e.message).catch(() => {}));
   addEventListener('unhandledrejection', (e) => void record(e.reason, 'promise').catch(() => {}));
   const original = console.error;

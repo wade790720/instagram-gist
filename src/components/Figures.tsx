@@ -3,8 +3,6 @@ import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { TopicDot } from './TopicDot';
 
-// Simplified drawings of the screens each onboarding step talks about, for people who read pictures
-// faster than instructions. Numbered marks match the numbered lines next to them.
 
 const Mark = ({ n, className }: { n: number; className?: string }) => (
   <span aria-hidden className={cn('grid size-5 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground', className)}>{n}</span>

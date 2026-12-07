@@ -1,8 +1,3 @@
-// Chrome Web Store screenshots, 1280x800, from the dev preview with its sample data (src/dev/mock.ts).
-//   node scripts/store-shots.mjs [out-dir]        (default: the next free ../store-assets/<repo>/vN)
-// Writes tw/screenshot-1.png … 5 and en/screenshot-1.png … 5: one highlight each, the app inside the store frame.
-// Never writes into a folder that exists, so earlier versions stay as they were.
-// Drives the installed Chrome over the DevTools protocol, so it needs no extra npm package. Set CHROME to override its path.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +15,6 @@ const APP = `http://localhost:${PORT}/app.html`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
 
-// Page helpers. Labels come from the app's own messages, so the same steps work in both languages.
 const HELPERS = `
   const msg = k => chrome.i18n.getMessage(k);
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -28,7 +22,6 @@ const HELPERS = `
   const tab = async k => { button(b => b.textContent.trim().startsWith(msg(k))).click(); await wait(600); };
   const openNote = async () => { const b = button(b => b.textContent.includes(msg('noteTitle'))); if (b.getAttribute('aria-expanded') !== 'true') b.click(); await wait(600); };
 `;
-// One highlight per screenshot: what to do in the app, and the headline for each language.
 const SHOTS = [
   { steps: '', zh: '收藏的貼文，<br>自動分好類。', en: 'Sort your saved posts<br>into topics, automatically.' },
   { steps: `await tab('tabBookmarks'); await openNote();`, zh: '每個主題，<br>整理成一份筆記。', en: 'Turn each topic<br>into a one-page note.' },
@@ -43,7 +36,7 @@ const SHOTS = [
 ];
 
 async function until(probe, what) {
-  for (let i = 0; i < 80; i++) { try { const v = await probe(); if (v) return v; } catch { /* not up yet */ } await sleep(250); }
+  for (let i = 0; i < 80; i++) { try { const v = await probe(); if (v) return v; } catch {} await sleep(250); }
   throw new Error(`timed out waiting for ${what}`);
 }
 
@@ -53,7 +46,6 @@ const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DEBUG
   '--no-first-run', '--hide-scrollbars', '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore' });
 const kill = p => process.platform === 'win32' ? spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { shell: true }) : p.kill();
 
-// Minimal DevTools protocol client over Node's built-in WebSocket.
 let ws, nextId = 0;
 const pending = new Map();
 const send = (method, params = {}) => new Promise((ok, fail) => {
@@ -73,7 +65,7 @@ async function shot(url, file, { width = 1280, height = 800, scale = 1, ready, s
   await send('Page.navigate', { url });
   await until(() => evaluate(ready), `${file} to render`);
   if (steps) await evaluate(`(async () => { ${HELPERS} ${steps} })()`);
-  await sleep(800); // covers and fonts settle
+  await sleep(800);
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(file, Buffer.from(data, 'base64'));
 }

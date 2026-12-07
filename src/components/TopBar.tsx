@@ -14,7 +14,6 @@ import { TopicInput } from './Sidebar';
 import { TopicDot } from './TopicDot';
 import { onboarded } from './Welcome';
 
-// Level 1: app-wide chrome (brand, search, sync, settings) above the section tabs. Topic filtering lives one level down, in ContextBar.
 export function TopBar() {
   const { tab, q } = ui.view;
   const digests = Object.values(db.summaries).reduce((n, l) => n + l.length, 0);
@@ -48,7 +47,6 @@ export function TopBar() {
           </IconButton>
         </div>
       </div>
-      {/* Section tabs sit on the header's bottom edge: an underline reads as navigation, a filled toggle as a filter. */}
       <nav aria-label={t('sections')} className="-mb-px flex gap-6 px-8 max-md:px-4">
         {tabs.map(([id, label, n]) => (
           <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setView({ tab: id, cat: '' })}
@@ -63,7 +61,6 @@ export function TopBar() {
   );
 }
 
-// Level 2: which slice of the list you are looking at, its size, and what you can do to it.
 export function ContextBar() {
   const { tab, cat } = ui.view;
   const [editing, setEditing] = useState(false);
@@ -71,7 +68,6 @@ export function ContextBar() {
   if (!list?.length) return null;
   if (tab === 'saved' && ui.picked) return <PickBar />;
   const untagged = list.filter(x => !x.cat).length;
-  // The friends topic has its own filter for these.
   const noBack = tab === 'following' && followersKnown() && cat !== Core.friendsLabel(db.settings.lang) ? Core.noBackFriends(db.following, db.settings.lang).length : 0;
 
   return (
@@ -97,7 +93,6 @@ const manageTopics = () => {
   requestAnimationFrame(() => document.getElementById('topics')?.scrollIntoView({ block: 'start' }));
 };
 
-/** Replaces the filter row while posts are being ticked for a digest. Select all covers the posts on screen. */
 function PickBar() {
   const { cat, q } = ui.view;
   const picked = ui.picked!;
@@ -124,19 +119,16 @@ function PickBar() {
 }
 
 const GAP = 8;
-// Same height and corner as Button (index.css), so the filter row lines up with every other control.
 const chip = 'flex h-9 shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] border px-3 text-sm font-medium whitespace-nowrap shadow-[var(--shadow-xs)] max-sm:px-2.5 transition-[background-color,border-color,color] duration-[120ms] ease-[var(--ease-ui)]';
 const chipOn = 'border-[var(--chip-on-line)] bg-[var(--chip-on)] text-foreground';
 const chipOff = 'border-line-strong bg-card text-foreground hover:bg-row-hover data-[state=open]:bg-row-active';
 
-// Priority+: every topic that fits is one click away; the rest, and search, sit behind "More".
 function TopicChips({ list }: { list: Core.Item[] }) {
   const { cat } = ui.view;
   const all = Core.groupCounts(list);
   const row = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(all.length);
   const [tight, setTight] = useState(false);
-  // A selected topic that would be cut off moves to the front, so the row always shows where you are.
   const sel = all.findIndex(([c]) => c === cat);
   const ordered = sel >= fit ? [all[sel], ...all.filter((_, j) => j !== sel)] : all;
   const order = ordered.map(([c]) => c).join('\n');
@@ -144,7 +136,6 @@ function TopicChips({ list }: { list: Core.Item[] }) {
   useLayoutEffect(() => {
     const el = row.current!;
     const measure = () => {
-      // Hidden chips stay mounted (absolutely placed) so every width is known up front.
       const w = (q: string) => el.querySelector<HTMLElement>(q)?.offsetWidth ?? 0;
       const widths = [...el.querySelectorAll<HTMLElement>('[data-topic]')].map(c => c.offsetWidth);
       const more = w('[data-more]') || 80;
@@ -154,8 +145,6 @@ function TopicChips({ list }: { list: Core.Item[] }) {
         if (need > el.clientWidth) break;
         used += GAP + widths[n];
       }
-      // The selected topic is pinned first and always shown. It shrinks only when nothing else fits;
-      // a shrinkable chip reports its squeezed width here, which would let more chips in and squeeze it again.
       setFit(cat ? Math.max(n, 1) : n);
       setTight(!!cat && n === 0);
     };
@@ -183,7 +172,6 @@ function TopicChips({ list }: { list: Core.Item[] }) {
   );
 }
 
-// The full list with search, for topics the row has no room for. Scales to hundreds of topics.
 function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
   const { cat } = ui.view;
   const [open, setOpen] = useState(false);
@@ -195,7 +183,6 @@ function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={o => { setOpen(o); if (!o) setFind(''); }}>
       <PopoverPrimitive.Trigger data-more aria-label={t('moreTopics', more)} className={cn(chip, chipOff, 'gap-1 pe-2.5')}>
-        {/* Narrow screens show "+3" so the selected topic keeps its full name. */}
         <span className="max-sm:hidden">{t('moreTopics', more)}</span><span className="sm:hidden">+{more}</span>
         <ChevronDown className="size-3.5 opacity-60" />
       </PopoverPrimitive.Trigger>

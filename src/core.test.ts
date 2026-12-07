@@ -7,7 +7,6 @@ const post = C.slimPost({
   caption: null, accessibility_caption: 'text: 剪髮步驟',
   carousel_media: [{ accessibility_caption: 'text: 剪髮步驟' }, { accessibility_caption: 'text: 吹整' }],
 });
-// Fixtures with only the fields a function reads.
 const some = (xs: object[]) => xs as any[];
 const many = (cat: string, n: number, extra = {}) => some(Array.from({ length: n }, (_, i) => ({ id: cat + i, cat, ...extra })));
 

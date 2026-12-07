@@ -2,14 +2,11 @@ import { backupModels } from '@/core';
 import { t } from './i18n';
 import { db, DEFAULTS, emit, status, ui } from './store';
 
-/** An expected stop, not a bug: shown in the status bar and never sent as an error report. */
 export class Notice extends Error {
   constructor(message: string, readonly alert = false) { super(message); }
 }
 
-/** Stops the running action at a safe point when the user pressed Cancel. Work saved so far stays. */
 export const checkCancel = () => { if (ui.cancel?.signal.aborted) throw new Notice(t('cancelled')); };
-/** A wait that ends early on Cancel, so a pause between IG pages never holds the user up. */
 export const pause = (ms: number) => new Promise<void>(r => {
   if (ui.cancel?.signal.aborted) return r();
   const timer = setTimeout(r, ms);
@@ -23,7 +20,6 @@ const BUSY_RETRY_SECONDS = 5;
 const ALL_BUSY_WAITS = [15, 30, 60];
 const MAX_MODELS_PER_CALL = 5;
 const REST_MS: Record<Failure, number> = { busy: 5 * 60_000, daily: 60 * 60_000, gone: Infinity };
-// A model that just failed sits out for a while, so each later batch doesn't pay for the same failure.
 const resting = new Map<string, number>();
 
 /** Reads the models this key can use right now. Free to call; a failed read keeps the last list. */
@@ -91,7 +87,6 @@ async function tryModel(model: string, prompt: string, json: boolean, retryBusy:
   }
 }
 
-/** Busy, retired or out-of-quota models hand over to the next one. People only see a stop when none is left. */
 export async function gemini(prompt: string, json: boolean, first: string): Promise<string> {
   const chain = modelChain(first);
   const out = new Map<string, Extract<Attempt, { failed: Failure }>>();
