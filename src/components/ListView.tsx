@@ -29,12 +29,12 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
     </Empty>
   );
 
-  const club = db.clubHint && <ClubLink className="tile mx-8 mt-2 rounded-xl px-4 py-3 max-md:mx-4" onClose={hideClubHint} />;
+  const club = db.clubHint && !db.tourDue && <ClubLink className="tile mx-8 mt-2 rounded-xl px-4 py-3 max-md:mx-4" onClose={hideClubHint} />;
 
   if (tab === 'saved') return (
     <>
       {club}
-      {cat && <div className="px-8 pt-2 max-md:px-4"><TopicDigests cat={cat} /></div>}
+      {cat && <div data-tour="digest" className="mx-8 mt-2 max-md:mx-4"><TopicDigests cat={cat} /></div>}
       <SavedGrid posts={shown as Post[]} cats={cats} />
     </>
   );
@@ -49,7 +49,7 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
           <span className="min-w-0 flex-1">{t('friendsNoBack', shown.length, noBack.length, when(db.lastSync.following))}{open > 0 && ` ${t('noBackOpen', open)}`}</span>
           {noBack.length > 0 && (
             <button type="button" aria-pressed={onlyNoBack} onClick={() => setOnlyNoBack(!onlyNoBack)}
-              className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] border px-3.5 text-sm font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
+              className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] border ps-3 pe-3.5 text-sm font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
                 onlyNoBack
                   ? 'border-transparent bg-[var(--tone-caution-text)] text-card'
                   : 'border-[color-mix(in_oklab,var(--tone-caution)_45%,transparent)] bg-[color-mix(in_oklab,var(--tone-caution)_14%,var(--card))] text-[var(--tone-caution-text)] hover:bg-[color-mix(in_oklab,var(--tone-caution)_24%,var(--card))]')}>
@@ -77,10 +77,10 @@ function UserGrid({ users, cats, compact, friendsLabel }: { users: User[]; cats:
               {u.verified && <CircleCheckFill aria-label={t('verified')} className={cn('shrink-0 text-sky-600', compact ? 'size-3.5' : 'size-4')} />}
             </span>
             {!compact && <span className="w-full truncate text-xs text-muted-foreground">{u.name || ' '}</span>}
-            {followersKnown() && u.cat === friendsLabel && !u.mutual && u.checked && <span className="rounded-full bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}
+            {followersKnown() && u.cat === friendsLabel && !u.mutual && u.checked && <span className="rounded-[0.375rem] bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}
             <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer" aria-label={`@${u.username}`} title={u.name ? `@${u.username} · ${u.name}` : `@${u.username}`}
               className={cn('absolute inset-0 z-10', compact ? 'rounded-lg' : 'rounded-xl')} />
-            <div className={cn('relative z-20 w-full', compact ? 'mt-1.5' : 'mt-3')}><TopicPicker x={u} cats={cats} className="mx-auto" /></div>
+            <div data-tour="picker" className={cn('relative z-20 w-full', compact ? 'mt-1.5' : 'mt-3')}><TopicPicker x={u} cats={cats} className="mx-auto" /></div>
           </li>
         ))}
       </ul>

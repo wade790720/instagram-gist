@@ -17,6 +17,8 @@ export interface DB {
   defs: Record<string, string>;
   clubHint?: boolean;
   onboarded?: boolean;
+  tourDue?: 'intro' | 'steps';
+  settingsTourSeen?: boolean;
   shortFollowing?: number;
 }
 export type Tab = 'following' | 'saved' | 'digests' | 'settings';
@@ -63,7 +65,7 @@ export const useStore = () => useSyncExternalStore(subscribe, () => version);
 
 const STORED: Record<keyof DB, true> = {
   following: true, saved: true, summaries: true, settings: true, lastSync: true,
-  defs: true, clubHint: true, onboarded: true, shortFollowing: true,
+  defs: true, clubHint: true, onboarded: true, tourDue: true, settingsTourSeen: true, shortFollowing: true,
 };
 export const DB_KEYS = Object.keys(STORED) as (keyof DB)[];
 

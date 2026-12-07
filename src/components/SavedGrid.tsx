@@ -52,12 +52,12 @@ function Card({ p, cats }: { p: Post; cats: string[] }) {
     <div className={cn('group tile relative overflow-hidden rounded-xl bg-muted transition-[box-shadow,scale] duration-[120ms] ease-[var(--ease-ui)] hover:shadow-[var(--shadow-border-hover)] active:scale-[.98]',
       on && 'shadow-[0_0_0_2px_var(--foreground)]! hover:shadow-[0_0_0_2px_var(--foreground)]!')} style={{ aspectRatio: `1 / ${ratio(p)}` }}>
       {src
-        ? <img src={src} alt="" className="absolute inset-0 size-full rounded-[inherit] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
+        ? <img src={src} alt="" className="absolute inset-0 size-full rounded-[calc(var(--radius)+3px)] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" />
         : <p className="absolute inset-0 line-clamp-[9] p-4 pr-10 text-sm leading-6 text-muted-foreground">{p.caption || p.alt}</p>}
       {picking
         ? <button role="checkbox" aria-checked={on} aria-label={t('pickPost', p.user)} onClick={toggle}
             className="absolute inset-0 z-30 rounded-xl focus-visible:outline-offset-[-2px]">
-            <span className={cn('absolute top-3 left-3 grid size-6 place-items-center rounded-md border-2 shadow-md transition-colors duration-[120ms]',
+            <span className={cn('absolute top-3 left-3 grid size-6 place-items-center rounded-[0.375rem] border-2 shadow-md transition-colors duration-[120ms]',
               on ? 'border-white bg-primary text-primary-foreground' : 'border-white bg-black/30')}>
               {on && <Check className="size-4" />}
             </span>
@@ -66,9 +66,9 @@ function Card({ p, cats }: { p: Post; cats: string[] }) {
             aria-label={t('openPost', p.user)} className="absolute inset-0 z-10 rounded-xl focus-visible:outline-offset-[-2px]" />}
       {TypeIcon && <TypeIcon aria-hidden className={cn('pointer-events-none absolute top-3 right-3 z-10 size-4 text-white drop-shadow-md', TypeIcon === PlayFill && 'translate-x-px')} />}
       <div className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center gap-2 px-3 pb-3', src ? 'bg-gradient-to-t from-black/85 via-black/50 to-transparent pt-12' : 'bg-gradient-to-t from-card from-60% to-transparent pt-8')}>
-        <Avatar name={p.user} className={cn('size-6 text-[10px]', src && 'ring-1 ring-white/30')} />
+        <Avatar name={p.user} className={cn('size-6 text-[10px]', src && 'outline-white/10')} />
         <span className={cn('min-w-0 flex-1 truncate text-xs font-medium', src ? 'text-white' : 'text-foreground')}>@{p.user}</span>
-        <div className="pointer-events-auto"><TopicPicker x={p} cats={cats} overlay={!!src} /></div>
+        <div data-tour="picker" className="pointer-events-auto"><TopicPicker x={p} cats={cats} overlay={!!src} /></div>
       </div>
     </div>
   );

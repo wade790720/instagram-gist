@@ -49,7 +49,7 @@ export function TopBar() {
       </div>
       <nav aria-label={t('sections')} className="-mb-px flex gap-6 px-8 max-md:px-4">
         {tabs.map(([id, label, n]) => (
-          <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setView({ tab: id, cat: '' })}
+          <button key={id} data-tour={id === 'following' ? 'following' : undefined} aria-current={tab === id ? 'page' : undefined} onClick={() => setView({ tab: id, cat: '' })}
             className={cn('relative flex h-10 items-center gap-1.5 text-sm font-medium transition-colors duration-[120ms]',
               'after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors after:duration-[120ms]',
               tab === id ? 'text-foreground after:bg-foreground' : 'text-text-secondary after:bg-transparent hover:text-foreground')}>
@@ -156,7 +156,7 @@ function TopicChips({ list }: { list: Core.Item[] }) {
 
   const more = ordered.length - fit;
   return (
-    <div ref={row} className="relative flex min-w-0 flex-1 items-center overflow-hidden py-px max-lg:basis-full" style={{ gap: GAP }}>
+    <div ref={row} data-tour="topics" className="relative flex min-w-0 flex-1 items-center overflow-hidden py-px max-lg:basis-full" style={{ gap: GAP }}>
       <button data-all onClick={() => setView({ cat: '' })} aria-current={!cat || undefined} className={cn(chip, !cat ? chipOn : chipOff)}>
         {t('all')}<span className="text-xs tabular-nums text-muted-foreground">{list.length}</span>
       </button>
@@ -182,20 +182,20 @@ function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
 
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={o => { setOpen(o); if (!o) setFind(''); }}>
-      <PopoverPrimitive.Trigger data-more aria-label={t('moreTopics', more)} className={cn(chip, chipOff, 'gap-1 pe-2.5')}>
+      <PopoverPrimitive.Trigger data-more aria-label={t('moreTopics', more)} className={cn(chip, chipOff, 'gap-1 pe-2.5 max-sm:pe-2')}>
         <span className="max-sm:hidden">{t('moreTopics', more)}</span><span className="sm:hidden">+{more}</span>
-        <ChevronDown className="size-3.5 opacity-60" />
+        <ChevronDown className="size-4 opacity-60" />
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content align="end" sideOffset={6}
-          className="z-50 flex w-72 flex-col rounded-xl border border-transparent bg-popover p-1.5 text-popover-foreground shadow-[var(--pop-shadow)]">
+          className="z-50 flex w-72 flex-col rounded-[13px] border border-transparent bg-popover p-1 text-popover-foreground shadow-[var(--pop-shadow)]">
           <div className="relative mb-1">
             <Magnifier className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input autoFocus value={find} onChange={e => setFind(e.target.value)} placeholder={t('findTopic')} aria-label={t('findTopic')}
               onKeyDown={e => { if (e.key === 'Enter' && shown[0]) pick(shown[0][0]); }}
-              className="h-9 w-full rounded-md bg-transparent pr-2 pl-8 text-sm placeholder:text-muted-foreground focus-visible:outline-offset-0" />
+              className="h-9 w-full rounded-sm bg-transparent pr-2 pl-8 text-sm placeholder:text-muted-foreground focus-visible:outline-offset-0" />
           </div>
-          <div className="-mx-1.5 mb-1 border-t" />
+          <div className="-mx-1 mb-1 border-t" />
           <div className="scroll-fade flex max-h-[min(60vh,420px)] flex-col overflow-y-auto overscroll-contain">
             {shown.map(([c, n]) => <TopicOption key={c} cat={c} label={c} n={n} active={cat === c} onPick={() => pick(c)} />)}
             {!shown.length && <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">{t('noTopicMatch')}</p>}
@@ -209,7 +209,7 @@ function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
 function TopicOption({ cat, label, n, active, onPick }: { cat?: string; label: string; n: number; active: boolean; onPick: () => void }) {
   return (
     <button onClick={onPick} aria-current={active || undefined}
-      className={cn('flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors duration-[120ms] hover:bg-row-hover focus-visible:bg-row-hover', active && 'font-medium')}>
+      className={cn('flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left text-sm transition-colors duration-[120ms] hover:bg-row-hover focus-visible:bg-row-hover', active && 'font-medium')}>
       {cat ? <TopicDot cat={cat} /> : <span className="size-2" />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="text-xs tabular-nums text-muted-foreground">{n}</span>
@@ -253,7 +253,7 @@ function ViewToggle() {
     <div role="group" aria-label={t('viewAs')} className="flex h-9 shrink-0 items-center gap-0.5 rounded-[calc(var(--radius)-2px)] border border-line-strong bg-card p-0.5 shadow-[var(--shadow-xs)]">
       {options.map(([id, Icon, label]) => (
         <Button key={id} variant="ghost" size="icon-sm" aria-pressed={v === id} aria-label={label} title={label} onClick={() => set(id)}
-          className={cn('!size-[30px] rounded-[5px] text-muted-foreground hover:text-foreground', v === id && 'bg-row-active text-foreground hover:!bg-row-active')}><Icon className="size-4" /></Button>
+          className={cn('!size-[30px] rounded-[5px]! text-muted-foreground hover:text-foreground', v === id && 'bg-row-active text-foreground hover:!bg-row-active')}><Icon className="size-4" /></Button>
       ))}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowsRotateRight, ArrowUpRightFromSquare, BroomMotion, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
 import { friendsLabel, groupCounts, modelOptions, type Lang, type ModelTier } from '@/core';
-import { addTopic, checkAll, checkAllWait, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, tidyTopics } from '@/lib/actions';
+import { addTopic, checkAll, checkAllWait, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, startTour, tidyTopics } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { allItems, askConfirm, DEFAULTS, db, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ReportProblem } from '@/components/ReportProblem';
 import { CLUB_URL } from '@/components/ClubLink';
+import { onboarded } from '@/components/Welcome';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const FORM_KEYS = ['apiKey', 'model', 'summaryModel', 'lang'] as const;
@@ -60,7 +61,7 @@ export function SettingsView() {
 
       <TopicsPanel />
 
-      <Panel title={t('sectionData')} help={t('lastSync', when(db.lastSync.saved), when(db.lastSync.following))}>
+      <Panel tour="data" title={t('sectionData')} help={t('lastSync', when(db.lastSync.saved), when(db.lastSync.following))}>
         <Row title={t('checkAll')} help={t('checkAllHelp')}><CheckAllButton /></Row>
         <Row title={t('tidy')} help={t('tidyHelp')}>
           <Button variant="outline" disabled={ui.busy || !db.settings.apiKey} onClick={tidyTopics}><BroomMotion />{t('tidy')}</Button>
@@ -70,7 +71,10 @@ export function SettingsView() {
         </Row>
       </Panel>
 
-      <Panel title={t('sectionSupport')} help={t('sectionSupportHelp')}>
+      <Panel tour="support" title={t('sectionSupport')} help={t('sectionSupportHelp')}>
+        <Row title={t('tourRow')} help={t('tourRowHelp')}>
+          <Button variant="outline" disabled={!onboarded() || !allItems().length} onClick={startTour}>{t('tourAgain')}</Button>
+        </Row>
         <Row title={t('errorReport')} help={t('errorReportHelp')}>
           <div className="flex flex-row-reverse flex-wrap items-center gap-x-4 gap-y-2"><ReportProblem /></div>
         </Row>
@@ -111,9 +115,9 @@ function Pill({ strong, children }: { strong?: boolean; children: React.ReactNod
   return <span className={cn('rounded-[0.375rem] px-1.5 text-xs leading-5 in-data-[slot=select-trigger]:hidden', strong ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>{children}</span>;
 }
 
-function Panel({ title, help, footer, children }: { title: string; help: string; footer?: React.ReactNode; children: React.ReactNode }) {
+function Panel({ title, help, tour, footer, children }: { title: string; help: string; tour?: string; footer?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section>
+    <section data-tour={tour}>
       <header className="mb-2.5 px-1">
         <h2 className="text-base font-semibold">{title}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{help}</p>
@@ -149,7 +153,7 @@ function TopicsPanel() {
           onClick={() => { if (!ui.busy && db.settings.apiKey) void resortAll(); }}><Sparkles />{t('recategorize')}</Button>
       </>}>
         {topics.map(c => (
-          <div key={c} className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+          <div key={c} data-tour="topic-row" className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
             <TopicDot cat={c} />
             <Input key={'n' + c} defaultValue={c} aria-label={t('topicName')} className="w-32"
               onBlur={e => void commitRename(e.currentTarget, c, topics)}
@@ -162,7 +166,7 @@ function TopicsPanel() {
               onClick={() => void deleteTopic(c)} className="text-muted-foreground hover:text-destructive"><TrashBin /></Button>
           </div>
         ))}
-        <form className="flex flex-wrap items-center gap-2 px-4 py-2.5" onSubmit={e => { e.preventDefault(); add(); }}>
+        <form data-tour="topic-row" className="flex flex-wrap items-center gap-2 px-4 py-2.5" onSubmit={e => { e.preventDefault(); add(); }}>
           <span className="size-2" />
           <Input value={name} onChange={e => setName(e.target.value)} placeholder={t('newTopicName')} aria-label={t('newTopicName')} className="w-32" />
           <span className="w-10" />

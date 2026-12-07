@@ -20,7 +20,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
 export function TopicPicker({ x, cats, overlay, className }: { x: Item; cats: string[]; overlay?: boolean; className?: string }) {
   const [menu, setMenu] = useState<'cold' | 'open' | 'closed'>('cold');
   const cls = cn(
-    'group/p flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-md ps-2 pe-1.5 text-xs font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
+    'group/p flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-sm ps-2 pe-1.5 text-xs font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
     overlay
       ? 'bg-black/35 text-white backdrop-blur-sm hover:bg-black/50 data-[state=open]:bg-black/50'
       : 'bg-row-hover text-text-secondary hover:bg-row-active hover:text-foreground data-[state=open]:bg-row-active data-[state=open]:text-foreground',

@@ -166,8 +166,8 @@ test('upgrade() moves only gemini-2.x models to the default', async () => {
   assert.equal(upgrade({ settings: { model: 'gemini-25-pro' } } as never, 'en').settings.model, 'gemini-25-pro');
 });
 
-test('onboarding counts as done once one batch is sorted, even if a later batch fails', async () => {
-  const { categorize } = await import('./actions');
+test('onboarding counts as done once one batch is sorted, even if a later batch fails, and starts the tour only that once', async () => {
+  const { categorize, endTour } = await import('./actions');
   const { db } = await import('./store');
   const realFetch = globalThis.fetch;
   let calls = 0;
@@ -180,6 +180,12 @@ test('onboarding counts as done once one batch is sorted, even if a later batch 
     delete db.onboarded;
     await assert.rejects(categorize());
     assert.equal(db.onboarded, true);
+    assert.equal(db.tourDue, 'intro');
+    await endTour('main');
+    db.following[0].cat = undefined;
+    calls = 0;
+    await assert.rejects(categorize());
+    assert.equal(db.tourDue, undefined);
   } finally {
     globalThis.fetch = realFetch;
   }

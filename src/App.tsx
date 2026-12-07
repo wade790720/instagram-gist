@@ -16,11 +16,13 @@ import { ListView } from './components/ListView';
 import { SettingsView } from './components/SettingsView';
 import { ContextBar, TopBar } from './components/TopBar';
 import { TopicDot } from './components/TopicDot';
+import { Tour } from './components/Tour';
 import { onboarded, Welcome } from './components/Welcome';
 
 export function App() {
   useStore();
   const { tab } = ui.view;
+  const tour = !onboarded() || !allItems().length ? null : db.tourDue ? 'main' : tab === 'settings' && !db.settingsTourSeen ? 'settings' : null;
   const scroller = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(false);
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [tab, ui.view.cat]);
@@ -33,7 +35,7 @@ export function App() {
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {onboarded() && <ContextBar key={`${ui.view.tab}|${ui.view.cat}`} />}
           <div ref={scroller} data-scroller onScroll={e => setTop(e.currentTarget.scrollTop > e.currentTarget.clientHeight)}
-            className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            className="isolate flex-1 overflow-y-auto [scrollbar-gutter:stable]">
             {tab === 'following' || tab === 'saved'
               ? (onboarded() ? <ListView key={`${tab}|${ui.view.cat}|${ui.view.q}`} tab={tab} /> : <Welcome />)
               : tab === 'digests' ? <DigestsView /> : <SettingsView key="settings" />}
@@ -42,12 +44,13 @@ export function App() {
           <StatusBar />
           <Button variant="outline" size="icon" aria-label={t('backToTop')} title={t('backToTop')}
             onClick={() => scroller.current?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
-            className={cn('absolute right-8 bottom-14 rounded-full max-md:right-4 bg-popover shadow-md transition-[opacity,translate] duration-200',
+            className={cn('absolute right-8 bottom-14 rounded-full! border-transparent! shadow-[var(--pop-shadow)]! transition-[opacity,translate,scale,background-color]! max-md:right-4',
               top ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0')}>
             <ArrowUp />
           </Button>
         </main>
       </div>
+      {tour && <Tour key={tour} name={tour} />}
       <AskDialog />
       <TidyDialog />
       <NoBackDialog />
@@ -83,7 +86,7 @@ function RunPanel() {
   const stopping = !!ui.cancel?.signal.aborted;
   return (
     <div role="status" aria-live="polite"
-      className="tile absolute bottom-12 left-1/2 z-30 flex w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 flex-col gap-3 rounded-xl p-4">
+      className="absolute bottom-12 left-1/2 z-30 flex w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 flex-col gap-3 rounded-xl border border-transparent bg-popover p-4 shadow-[var(--pop-shadow)]">
       <div className="flex items-start gap-3">
         <p className="min-w-0 flex-1 pt-1.5 text-sm">{ui.status}</p>
         <Button variant="outline" aria-disabled={stopping || undefined} onClick={cancelRun}>{t('stopRun')}</Button>
@@ -124,7 +127,7 @@ function TidyDialog() {
           <label key={from} className="flex flex-wrap items-center gap-2">
             <input type="checkbox" className="size-4 accent-primary" checked={!skip.has(from)} onChange={() => toggle(from)} />
             <TopicDot cat={from} /><span>{from}</span><span className="text-xs text-muted-foreground tabular-nums">{counts[from]}</span>
-            <ArrowRight className="size-3.5 text-muted-foreground" />
+            <ArrowRight className="size-4 text-muted-foreground" />
             <TopicDot cat={to} /><span>{to}</span><span className="text-xs text-muted-foreground tabular-nums">{counts[to]}</span>
           </label>
         ))}
@@ -169,7 +172,7 @@ function NoBackList({ list }: { list: User[] }) {
         {list.slice(0, n).map(u => (
           <li key={u.id}>
             <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer"
-              className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-row-hover focus-visible:outline-offset-[-2px]">
+              className="flex items-center gap-3 rounded-sm px-3 py-2 hover:bg-row-hover focus-visible:outline-offset-[-2px]">
               <Avatar name={u.username} className="size-9" />
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <span className="block text-sm font-medium">@{u.username}</span>

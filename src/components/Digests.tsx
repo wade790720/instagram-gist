@@ -35,7 +35,7 @@ function DigestText({ d }: { d: Digest }) {
         return (
           <p key={k} data-tone={l.tone ?? 'method'} className={cn('digest-line relative', l.bullet && !Icon && 'pl-5', l.depth ? 'mt-1 ml-5 text-sm leading-[1.8] text-text-secondary' : k > 0 && 'mt-4')}>
             {l.bullet && !Icon && <span aria-hidden className={cn('absolute left-1 top-[0.72em] size-1.5 rounded-full', l.depth ? 'border-[1.5px] border-[var(--tone)]' : 'bg-[var(--tone)]')} />}
-            {Icon && <span className="digest-tag"><Icon aria-hidden className="size-3" />{Core.toneLabel(l.tone!, db.settings.lang)}</span>}
+            {Icon && <span className="digest-tag"><Icon aria-hidden className="size-3.5" />{Core.toneLabel(l.tone!, db.settings.lang)}</span>}
             {l.lead && <strong className="font-semibold text-[var(--tone-text)]">{l.lead}{db.settings.lang === 'zh' ? '：' : ': '}</strong>}
             <WithSources text={l.body} d={d} />
           </p>
@@ -151,7 +151,7 @@ function DigestCard({ cat, i, d }: { cat: string; i: number; d: Digest }) {
   return (
     <Collapsible open={ui.opened.has(key)} onOpenChange={o => { ui.opened[o ? 'add' : 'delete'](key); emit(); }}
       className="group/d tile rounded-xl">
-      <CollapsibleTrigger className="flex min-h-13 w-full items-center gap-2.5 rounded-xl px-4 text-left transition-colors duration-[120ms] ease-[var(--ease-ui)] hover:bg-row-hover group-data-[state=open]/d:rounded-b-none">
+      <CollapsibleTrigger className="flex min-h-13 w-full items-center gap-2.5 rounded-[calc(var(--radius)+3px)] px-4 text-left transition-colors duration-[120ms] ease-[var(--ease-ui)] hover:bg-row-hover group-data-[state=open]/d:rounded-b-none">
         <ChevronRight className="size-4 text-muted-foreground group-data-[state=open]/d:rotate-90" />
         <span className="min-w-0 flex-1 py-3 font-medium">{d.title ? `${cat} · ${d.title}` : t('digestTitle', cat, d.sourceIds.length)}</span>
         {fresh > 0 && <span className="rounded-[0.375rem] bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary-text tabular-nums">+{fresh}</span>}

@@ -165,7 +165,7 @@
 
 [data-slot="dropdown-menu-content"], [data-slot="select-content"] {
   border-color: transparent;
-  border-radius: 0.75rem;
+  border-radius: calc(0.5rem + 0.25rem + 1px);
   padding: 0.25rem;
   box-shadow: var(--pop-shadow);
 }

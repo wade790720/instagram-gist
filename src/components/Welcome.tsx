@@ -6,6 +6,7 @@ import { t } from '@/lib/i18n';
 import { allItems, db, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { KeyFigure, SortFigure, SyncFigure } from './Figures';
+import { TOUR_TITLES } from './Tour';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -55,14 +56,14 @@ export function Welcome() {
         <p className="text-muted-foreground">{t('welcomeLead')}</p>
       </header>
 
-      <div className="rounded-xl border bg-card p-6">
+      <div className="tile rounded-xl p-6">
         <ol className="space-y-6">
           <Step n={1} title={t('s1Title')} state={state(hasKey, true)}>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
               <li>
                 {t('s1Open')}{' '}
                 <a className="text-foreground underline underline-offset-4 [overflow-wrap:anywhere]" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-                  aistudio.google.com/apikey<ArrowUpRightFromSquare className="ms-1 inline size-3 align-[-0.1em]" />
+                  aistudio.google.com/apikey<ArrowUpRightFromSquare className="ms-1 inline size-[1em] align-[-0.1em]" />
                 </a>
               </li>
               <li>{t('s1Create')}</li>
@@ -107,6 +108,13 @@ export function Welcome() {
           </Step>
         </ol>
       </div>
+
+      {hasKey && (
+        <section className="space-y-2 px-6 pb-32 text-sm">
+          <h2 className="font-medium">{t('tourPreview')}</h2>
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{TOUR_TITLES.map(k => <li key={k}>{t(k)}</li>)}</ul>
+        </section>
+      )}
     </div>
   );
 }

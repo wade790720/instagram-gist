@@ -245,6 +245,7 @@ export async function categorize(mergeSmall = true, topics: string[] = []) {
       const known = Core.sortTopics(allItems(), db.defs, db.settings.lang, starters, topics);
       const answer = Core.parseJson(await gemini(Core.categorizePrompt(batch, known, db.settings.lang, db.defs), true, db.settings.model));
       Core.applyCategories(batch, answer, known, db.settings.lang);
+      if (!db.onboarded) db.tourDue = 'intro';
       db.onboarded = true;
       await save();
       emit();
@@ -272,6 +273,20 @@ export const tidyTopics = () => run(async () => {
   ui.tidy = plan;
   status('');
 });
+
+export async function startTour() {
+  db.tourDue = 'steps';
+  delete db.settingsTourSeen;
+  await save();
+  emit();
+}
+
+export async function endTour(name: 'main' | 'settings') {
+  if (name === 'main') delete db.tourDue;
+  else db.settingsTourSeen = true;
+  await save();
+  emit();
+}
 
 export async function hideClubHint() {
   db.clubHint = false;

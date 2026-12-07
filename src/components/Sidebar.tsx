@@ -7,6 +7,7 @@ import { allItems, db, setView, status, ui, type Tab } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TopicDot } from './TopicDot';
 
@@ -118,7 +119,7 @@ export function TopicInput({ cat, done }: { cat: string; done: () => void }) {
     if (to !== undefined) renameTopic(cat, to.trim());
   };
   return (
-    <input
+    <Input
       autoFocus defaultValue={cat} aria-label={t('editCat', cat)}
       onFocus={e => { e.currentTarget.select(); hint(e.currentTarget.value); }}
       onChange={e => hint(e.target.value)}
@@ -127,7 +128,6 @@ export function TopicInput({ cat, done }: { cat: string; done: () => void }) {
         if (e.key === 'Escape') { e.preventDefault(); finish(); }
       }}
       onBlur={() => finish()}
-      className="h-9 w-full rounded-md bg-card px-2.5 text-sm text-foreground ring-2 ring-ring outline-none"
     />
   );
 }
