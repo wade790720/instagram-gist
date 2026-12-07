@@ -24,11 +24,11 @@ async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
   if (!uid) return { error: 'not_logged_in', items: [] };
   if (kind === 'me') return { items: [], uid: String(uid) };
 
-  // IG gives no count for saved posts.
+  // IG gives no count for saved posts. It can refuse this count with a 429 while the lists still load
+  // (seen 2026-12-07), so a refusal here must not stop the sync.
   let total: number | undefined;
   if (!maxId && (kind === 'following' || kind === 'followers')) {
     const reply = await fetch(`/api/v1/users/${uid}/info/`, { headers, signal: AbortSignal.timeout(20_000) }).catch(() => null);
-    if (reply?.status === 429) return { error: 'limited', items: [] };
     const info: { user?: { following_count?: number; follower_count?: number } } = reply?.ok ? await reply.json().catch(() => ({})) : {};
     total = kind === 'following' ? info.user?.following_count : info.user?.follower_count;
   }

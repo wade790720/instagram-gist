@@ -290,7 +290,8 @@ async function refused() {
   await b.open();
   await b.press();
   toasts = await b.settle();
-  check(world.refused === 1 && !world.reads.some(r => r.kind === 'following') && limited(toasts), 'a 429 on the account info stops before the list is asked for', [world.refused, toasts]);
+  const stored = await b.evaluate(`return (await chrome.storage.local.get('following')).following.length`);
+  check(world.refused > 0 && stored === FOLLOWS && !limited(toasts), 'a 429 on the account info alone does not stop the lists', [world.refused, stored, toasts]);
   await b.close();
 }
 

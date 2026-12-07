@@ -104,7 +104,7 @@ export function friendsToCheck(users: User[], l: string, now: number) {
 export const maybeFriends = (users: User[], followerIds: Set<string>) =>
   users.filter(u => u.private && !u.verified && u.kind !== 'page' && !u.mutual && !u.checked && !followerIds.has(u.id));
 
-const isFriend = (u: User) => !u.verified && ((u.mutual && u.private) || (u.kind === 'person' && (u.mutual || u.private)));
+const isFriend = (u: User) => (u.mutual && u.private) || (u.kind === 'person' && (u.mutual || u.private));
 
 export function labelFriends(users: User[], l: string) {
   const label = lang(l).friends;
@@ -129,8 +129,9 @@ export function markFriends(users: User[], followerIds: Set<string>, l: string, 
   return labelFriends(users, l);
 }
 
+// Anyone can buy the badge, so a verified account that follows back may be a friend. One that does not is more likely famous.
 export const friendCandidates = (users: User[]) =>
-  users.filter(u => !u.manual && !u.verified && !u.kind && (u.mutual || u.private) && !(u.mutual && u.private));
+  users.filter(u => !u.manual && (!u.verified || u.mutual) && !u.kind && (u.mutual || u.private) && !(u.mutual && u.private));
 
 export function friendPrompt(users: User[]) {
   return [

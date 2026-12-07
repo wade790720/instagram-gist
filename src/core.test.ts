@@ -33,7 +33,7 @@ assert.equal(C.slimUser({ pk: 8, username: 'c' }).pic, '');
 
 const follow = (id: string, extra: Partial<C.User> = {}): C.User => ({ id, username: 'u' + id, name: '', private: false, verified: false, mutual: false, pic: '', ...extra });
 
-test("markFriends: only mutual and private is a friend outright; verified, hand-picked and stale labels stay out", () => {
+test("markFriends: only mutual and private is a friend outright, badge or not; hand-picked and stale labels stay out", () => {
 const people = [
   follow('1', { private: true }),
   follow('2'),
@@ -42,12 +42,13 @@ const people = [
   follow('5', { private: true, cat: '滑雪', manual: true }),
   follow('6', { cat: '好友' }),
   follow('7', { private: true }),
+  follow('8', { private: true, verified: true, cat: '音樂' }),
 ];
-assert.equal(C.markFriends(people, new Set(['2', '4', '5', '7']), 'zh', 'all', 1), 1);
-assert.deepEqual(people.map(p => p.cat), [undefined, undefined, '美髮', '音樂', '滑雪', undefined, '好友']);
+assert.equal(C.markFriends(people, new Set(['2', '4', '5', '7']), 'zh', 'all', 1), 2);
+assert.deepEqual(people.map(p => p.cat), [undefined, undefined, '美髮', '好友', '滑雪', undefined, '好友', '音樂']);
 });
 
-test("friendCandidates asks about one-signal accounts only, once", () => {
+test("friendCandidates asks about one-signal accounts only, once, and about verified ones only when they follow back", () => {
 const people = [
   follow('1', { mutual: true }),
   follow('2', { private: true }),
@@ -56,8 +57,9 @@ const people = [
   follow('5', { mutual: true, verified: true }),
   follow('6', { mutual: true, manual: true, cat: '商業' }),
   follow('7', { mutual: true, kind: 'page' }),
+  follow('8', { private: true, verified: true }),
 ];
-assert.deepEqual(C.friendCandidates(people).map(u => u.id), ['1', '2']);
+assert.deepEqual(C.friendCandidates(people).map(u => u.id), ['1', '2', '5']);
 });
 
 test("applyFriendCheck: a shop is not a friend, and unsure needs a mutual follow", () => {
