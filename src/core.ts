@@ -7,7 +7,9 @@ interface Tagged {
   manual?: boolean;
   pic: string;
 }
-export interface User extends Tagged { username: string; name: string; private: boolean; verified: boolean; mutual: boolean; kind?: 'person' | 'page' }
+export interface User extends Tagged { username: string; name: string; private: boolean; verified: boolean; mutual: boolean; kind?: 'person' | 'page';
+  /** When `mutual` was last confirmed. Without it, "not mutual" only means "not found yet". */
+  checked?: number }
 export interface Post extends Tagged {
   code: string; user: string; caption: string; alt: string; type: PostType; takenAt: number;
   thumb: string;
@@ -87,7 +89,25 @@ export const slimUser = (u: IgUser): User =>
   ({ id: idOf(u), username: u.username, name: u.full_name || '', private: !!u.is_private, verified: !!u.is_verified, mutual: false, pic: u.profile_pic_url || '' });
 
 export const friendsLabel = (l: string) => lang(l).friends;
-export const noBackFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual);
+export const noBackFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && u.checked);
+/** Friends whose follow-back is still an open question. */
+export const uncheckedFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && !u.checked);
+
+const RECHECK_AFTER = 7 * 864e5;
+const RECHECKS_PER_RUN = 40;
+const CHECKS_PER_RUN = 300;
+/** Who to ask Instagram about now: open questions first, then a few friends whose answer is the oldest. */
+export function friendsToCheck(users: User[], l: string, now: number) {
+  // Random, so accounts Instagram never answers for cannot block the rest by always coming first.
+  const shuffle = (xs: User[]) => xs.map(u => ({ u, r: Math.random() })).sort((a, b) => a.r - b.r).map(x => x.u);
+  const old = users.filter(u => u.cat === friendsLabel(l) && (u.mutual || u.checked) && (u.checked ?? 0) < now - RECHECK_AFTER)
+    .sort((a, b) => (a.checked ?? 0) - (b.checked ?? 0)).slice(0, RECHECKS_PER_RUN);
+  return [...shuffle(uncheckedFriends(users, l)), ...shuffle(old)].slice(0, CHECKS_PER_RUN);
+}
+
+/** Accounts that may each need a question to Instagram if the follower list is not read to its end. */
+export const maybeFriends = (users: User[], followerIds: Set<string>) =>
+  users.filter(u => u.private && !u.verified && u.kind !== 'page' && !u.mutual && !u.checked && !followerIds.has(u.id));
 
 // Mutual and private is a friend outright. One signal alone also fits shops and creators, so the model checks those.
 const isFriend = (u: User) => !u.verified && ((u.mutual && u.private) || (u.kind === 'person' && (u.mutual || u.private)));
@@ -105,8 +125,19 @@ export function labelFriends(users: User[], l: string) {
   return n;
 }
 
-export function markFriends(users: User[], followerIds: Set<string>, l: string) {
-  for (const u of users) u.mutual = followerIds.has(u.id);
+/**
+ * What it means to be missing from the follower list that was read:
+ * - all: does not follow back.
+ * - most (it ended a little short of Instagram's count): probably does not, so ask, unless that was the last answer too.
+ * - part (far from read): nothing, so the last answer stays.
+ */
+export type Coverage = 'all' | 'most' | 'part';
+export function markFriends(users: User[], followerIds: Set<string>, l: string, read: Coverage, now: number) {
+  for (const u of users) {
+    if (followerIds.has(u.id)) Object.assign(u, { mutual: true, checked: now });
+    else if (read === 'all' || (read === 'most' && !u.mutual && u.checked)) Object.assign(u, { mutual: false, checked: now });
+    else if (read === 'most') { u.mutual = false; delete u.checked; }
+  }
   return labelFriends(users, l);
 }
 
@@ -144,8 +175,8 @@ export const uniqById = <T extends { id: string }>(xs: T[]): T[] => {
 export function keepCats<T extends Tagged>(fresh: T[], old: T[]): T[] {
   const prev = new Map(old.map(x => [x.id, x]));
   return uniqById(fresh).map(x => {
-    const o = prev.get(x.id) as (T & Pick<User, 'kind'>) | undefined;
-    const kept = o?.kind ? { ...x, kind: o.kind } : x;
+    const o = prev.get(x.id) as (T & Partial<Pick<User, 'kind' | 'mutual' | 'checked'>>) | undefined;
+    const kept = { ...x, ...(o?.kind && { kind: o.kind }), ...(o?.mutual && { mutual: true }), ...(o?.checked && { checked: o.checked }) };
     return o?.cat ? { ...kept, cat: o.cat, ...(o.manual && { manual: true }) } : kept;
   });
 }

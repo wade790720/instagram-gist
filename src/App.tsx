@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp } from '@gravity-ui/icons';
-import { groupCounts, noBackFriends, type User } from '@/core';
+import { groupCounts, noBackFriends, uncheckedFriends, type User } from '@/core';
 import { applyTidy, cancelRun } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { refreshModels } from '@/lib/gemini';
@@ -149,12 +149,13 @@ function TidyDialog() {
 
 function NoBackDialog() {
   const list = noBackFriends(db.following, db.settings.lang);
+  const open = uncheckedFriends(db.following, db.settings.lang).length;
   return (
     <AlertDialog open={ui.noBackOpen} onOpenChange={o => { ui.noBackOpen = o; emit(); }}>
       <AlertDialogContent className="flex max-h-[85dvh] flex-col">
         <AlertDialogHeader>
           <AlertDialogTitle className="text-base font-semibold">{t('noBackTitle', list.length)}</AlertDialogTitle>
-          <AlertDialogDescription>{t('noBackHelp', when(db.lastSync.following))}{db.lastSync.followersCut && ` ${t('noBackCut')}`}</AlertDialogDescription>
+          <AlertDialogDescription>{t('noBackHelp', when(db.lastSync.following))}{open > 0 && ` ${t('noBackOpen', open)}`}</AlertDialogDescription>
         </AlertDialogHeader>
         <NoBackList list={list} />
         <AlertDialogFooter><AlertDialogCancel>{t('close')}</AlertDialogCancel></AlertDialogFooter>

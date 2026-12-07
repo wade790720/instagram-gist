@@ -10,6 +10,8 @@ let answer: (from: number, nth: number) => Page | null | undefined;
 let uid = 'me';
 let deaf = false;
 const read: number[] = [];
+const asks: string[] = [];
+let back: (id: string) => object;
 const closed: number[] = [];
 Object.assign(globalThis.chrome, {
   tabs: {
@@ -23,6 +25,7 @@ Object.assign(globalThis.chrome, {
   scripting: {
     executeScript: async ({ args: [kind, next] }: { args: [string, string] }) => {
       if (kind === 'me') return [{ result: deaf ? null : { items: [], uid } }];
+      if (kind === 'followsMe') { asks.push(next); return [{ result: back(next) }]; }
       const from = Number(next || 0);
       read.push(from);
       const told = answer(from, read.filter(x => x === from).length);
@@ -30,7 +33,7 @@ Object.assign(globalThis.chrome, {
     },
   },
 });
-const { fromIg, dropReadings } = await import('./ig');
+const { fromIg, followsMe, dropReadings } = await import('./ig');
 const go = async (known: string[] = [], maxPages = 40) => {
   const seen: [number, boolean][] = [];
   const r = await fromIg('following', (u: { pk: number }) => ({ id: String(u.pk) }), known, maxPages, (n, _total, _share, resumed) => seen.push([n, resumed]));
@@ -137,4 +140,18 @@ test('says when Instagram has more than was read', async () => {
   await dropReadings();
   answer = from => (from === 6 ? { items: [{ pk: 7 }], uid, total: 10 } : undefined);
   assert.equal((await go()).cut, false, 'a few deactivated accounts are normal');
+});
+
+test('follow-back questions skip an account without an answer, stop at a limit, and give up when nothing is answered', async () => {
+  const got: string[] = [];
+  const ask = (ids: string[]) => { asks.length = got.length = 0; return followsMe(ids, async (id, yes) => { got.push(id + yes); }); };
+  back = id => (id === 'gone' ? { error: 'HTTP 404', items: [] } : { items: [], uid, followsMe: id === 'a' });
+  assert.equal(await ask(['a', 'gone', 'b']), true);
+  assert.deepEqual(got, ['atrue', 'bfalse']);
+  back = id => (id === 'b' ? { error: 'limited', items: [] } : { items: [], uid, followsMe: true });
+  await assert.rejects(ask(['a', 'b', 'c']));
+  assert.deepEqual(asks, ['a', 'b']);
+  back = () => ({ error: 'no answer', items: [] });
+  assert.equal(await ask(['1', '2', '3', '4', '5', '6', '7']), false);
+  assert.equal(asks.length, 5);
 });

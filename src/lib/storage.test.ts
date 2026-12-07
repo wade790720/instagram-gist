@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import '@/dev/mock';
 
+// Loads the whole icon package: up here, a cold disk does not count against a test's 5 seconds.
+const { onboarded } = await import('@/components/Welcome');
+
 test('save keeps the error-report choice made after load', async () => {
   const { load } = await import('./actions');
   const { save } = await import('./store');
@@ -15,7 +18,6 @@ test('save keeps the error-report choice made after load', async () => {
 test('onboarding stays done after "Re-sort" leaves nothing sorted', async () => {
   const { load } = await import('./actions');
   const { allItems, db } = await import('./store');
-  const { onboarded } = await import('@/components/Welcome');
   await load();
   assert.ok(onboarded());
   for (const x of allItems()) delete x.cat;

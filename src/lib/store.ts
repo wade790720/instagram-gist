@@ -10,9 +10,8 @@ export interface DB {
   saved: Post[];
   summaries: Summaries;
   settings: Settings;
-  /** followersCut: the follower list was not read to the end, so some friends may wrongly show as not following back.
-   *  noBackShown: the `following` time whose not-following-back list already popped up. */
-  lastSync: { saved?: number; following?: number; followersCut?: boolean; noBackShown?: number };
+  /** noBackShown: the `following` time whose not-following-back list already popped up. uid: the account `following` belongs to. */
+  lastSync: { saved?: number; following?: number; noBackShown?: number; uid?: string };
   defs: Record<string, string>;
   clubHint?: boolean;
   onboarded?: boolean;

@@ -13,7 +13,7 @@ const following = Array.from({ length: 48 }, (_, i) => ({
   id: String(i), username: names[i % names.length] + (i >= names.length ? i : ''), name: (english
     ? ['Angie Wong', 'Design Lab | AI × Design', 'AI Post', 'Kevin Learns Design', 'plantica', 'Jessie Chu']
     : ['Angie Wong', '設計實驗室｜AI × 設計', 'AI郵報', '凱文設計 Kevin', 'plantica', '朱德淮'])[i % 6],
-  private: i % 3 === 0, mutual: i % 2 === 0, verified: false, pic: '', cat: i % 9 === 8 ? undefined : cats[i % cats.length],
+  private: i % 3 === 0, mutual: i % 2 === 0, checked: 1, verified: false, pic: '', cat: i % 9 === 8 ? undefined : cats[i % cats.length],
 }));
 const saved = Array.from({ length: 24 }, (_, i) => ({
   id: 's' + i, code: 'C' + i, user: names[i % names.length], type: (['image', 'video', 'carousel'] as const)[i % 3], takenAt: 0, pic: '',

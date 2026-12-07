@@ -1,5 +1,5 @@
 // Stress test: the built extension in a real Chromium against a fake Instagram and Gemini.
-//   npm run build && node scripts/stress.mjs [clean|faults|limits|upgrade|all]     (default: all)
+//   npm run build && node scripts/stress.mjs [clean|faults|limits|famous|upgrade|all]     (default: all)
 // Every host name resolves to the fake server, so no real account or quota is touched.
 // Waits run SPEED times faster than real (default 60). SPEED=1 runs in real time, about 25 minutes, with the app's tab in the background.
 // PRIVATE_EVERY=1 makes every follow private, the most AI calls one sync can need.
@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const FOLLOWS = Number(process.env.FOLLOWS ?? 7500); // Instagram's own limit
-const FOLLOWERS = 900, SAVED = 400, PAGE = 25;
+const SAVED = 400, PAGE = 25;
 const SPEED = Number(process.env.SPEED ?? 60);
 const PRIVATE_EVERY = Number(process.env.PRIVATE_EVERY ?? 4);
 const which = process.argv[2] ?? 'all';
@@ -32,6 +32,7 @@ const user = i => ({
   pk: 1000 + i, username: `user_${i}`, full_name: `使用者 ${i}`, is_private: i % PRIVATE_EVERY === 0, is_verified: i % 97 === 0,
   profile_pic_url: `${CDN}${i}.jpg?${'x'.repeat(330)}`, // real ones are about this long
 });
+const followsBack = i => i % 5 < 3; // used only by `famous`, whose first followers are strangers
 const post = i => ({
   media: {
     id: `${900000 + i}_1`, pk: 900000 + i, code: 'C' + i, user: { username: `user_${i % 200}`, profile_pic_url: `${CDN}${i % 200}.jpg` }, media_type: 1, taken_at: 1,
@@ -40,13 +41,20 @@ const post = i => ({
 });
 
 /** The fake hosts. `fault(kind, offset)` may return 'drop' or an HTTP status; `quota` is how many Gemini calls are left. */
-const world = { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0 };
+const world = { followers: 900, follows: FOLLOWS, fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0 };
 function handle(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
   const json = (o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
   if (req.headers.host.startsWith('generativelanguage')) return ai(req, url, json);
   if (req.headers.host.includes('cdninstagram')) { world.images++; res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
-  if (url.pathname.endsWith('/info/')) return json({ user: { following_count: FOLLOWS, follower_count: FOLLOWERS } });
+  if (url.pathname.endsWith('/info/')) return json({ user: { following_count: world.follows, follower_count: world.followers } });
+  const who = url.pathname.match(/\/friendships\/show\/(\d+)\//)?.[1];
+  if (who) {
+    const fault = world.fault('show', world.asked.length);
+    if (fault) return json({ message: 'fault' }, fault);
+    world.asked.push(Number(who) - 1000);
+    return json({ following: true, followed_by: followsBack(Number(who) - 1000) });
+  }
   const kind = url.pathname.includes('/feed/saved/') ? 'saved' : url.pathname.match(/\/(following|followers)\/$/)?.[1];
   if (!kind) { res.writeHead(200, { 'Content-Type': 'text/html', 'Set-Cookie': ['ds_user_id=42; Path=/', 'csrftoken=t; Path=/'] }); return res.end('<title>fake ig</title>'); }
   const from = Number(url.searchParams.get('max_id') ?? 0);
@@ -55,10 +63,10 @@ function handle(req, res) {
   world.reads.push({ kind, from, fault });
   if (fault === 'drop') return req.socket.destroy();
   if (fault) return json({ message: 'fault' }, fault);
-  const size = { saved: SAVED, following: world.given ?? FOLLOWS, followers: FOLLOWERS }[kind];
+  const size = { saved: SAVED, following: world.given ?? world.follows, followers: world.followers }[kind];
   const ids = Array.from({ length: Math.min(PAGE, size - from) }, (_, i) => from + i);
   const next = from + PAGE < size ? { next_max_id: String(from + PAGE) } : {};
-  json(kind === 'saved' ? { items: ids.map(post), ...next } : { users: ids.map(i => user(kind === 'followers' ? i * 3 : i)), ...next });
+  json(kind === 'saved' ? { items: ids.map(post), ...next } : { users: ids.map(i => user(kind === 'followers' ? (world.famous ? 50_000 + i : i * 3) : i)), ...next });
 }
 function ai(req, url, json) {
   if (req.method === 'OPTIONS') return json({});
@@ -154,7 +162,7 @@ async function browser() {
 
 let failed = 0;
 const check = (ok, what, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail === '' ? '' : `  (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`); };
-const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined }, patch);
+const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [] }, patch);
 
 async function clean() {
   console.log(`\n== clean: ${FOLLOWS} follows, ${SAVED} saved, waits x${SPEED} faster ==`);
@@ -190,7 +198,7 @@ async function clean() {
     const dialog = noBack ? await time(() => noBack.click()) : -1;
     const rows = () => document.querySelectorAll('[data-slot=alert-dialog-content] li').length;
     const before = rows(); const box = document.querySelector('[data-slot=alert-dialog-content] [data-scroller]');
-    box?.scrollTo(0, box.scrollHeight); await new Promise(r => setTimeout(r, 500 * ${SPEED}));
+    box?.scrollTo(0, box.scrollHeight); for (let i = 0; i < 30 && rows() === before; i++) await new Promise(r => setTimeout(r, 100 * ${SPEED}));
     return { tab, search, clear, dialog, noBack: noBack?.textContent, before, after: rows() };`);
   check(ui.after > ui.before, 'the not-following-back list grows as it scrolls', [ui.before, ui.after]);
   const seen = await b.evaluate(`const n = __long.length; setTimeout(() => { const until = performance.now() + 200; while (performance.now() < until); }); await new Promise(r => setTimeout(r, 600 * ${SPEED})); return __long.length > n;`);
@@ -265,6 +273,33 @@ async function limits() {
   await b.close();
 }
 
+async function famous() {
+  console.log('\n== famous: 1,000 follows, 100,000 followers ==');
+  let limit = true;
+  reset({ famous: true, follows: 1000, followers: 100_000, fault: (kind, n) => (kind === 'show' && n === 60 && limit ? ((limit = false), 429) : null) });
+  const b = await browser();
+  const noBack = () => b.evaluate(`const { following } = await chrome.storage.local.get('following'); return following.filter(u => u.cat === '好友' && !u.mutual && u.checked).map(u => u.id - 1000);`);
+  const t0 = Date.now();
+  await b.press();
+  await b.settle();
+  check(world.asked.length === 60 && (await noBack()).every(i => !followsBack(i)), 'an IG limit stops the questions, and nobody is wrongly listed', world.asked.length);
+  await b.open();
+  await b.press();
+  await b.settle();
+  const list = await noBack();
+  const friends = await b.evaluate(`const { following } = await chrome.storage.local.get('following'); return following.filter(u => u.cat === '好友').map(u => u.id - 1000);`);
+  const followerPages = world.reads.filter(r => r.kind === 'followers').length;
+  check(followerPages === 40, 'only 40 of the 4,000 follower pages are read', followerPages);
+  check(new Set(world.asked).size === world.asked.length && world.asked.length === friends.length, 'each friend is asked about once', `${world.asked.length} questions, ${friends.length} friends, ${Math.round((Date.now() - t0) / 1000)} s`);
+  check(list.length > 0 && JSON.stringify(list.sort()) === JSON.stringify(friends.filter(i => !followsBack(i)).sort()), 'the not-following-back list is exactly right', list.length);
+  const before = world.asked.length;
+  await b.open();
+  await b.press();
+  await b.settle();
+  check(world.asked.length === before, 'the next sync asks nothing again', world.asked.length - before);
+  await b.close();
+}
+
 async function upgrade() {
   console.log(`
 == upgrade: ${FOLLOWS} avatars stored the old way ==`);
@@ -285,6 +320,7 @@ try {
   if (which === 'all' || which === 'clean') await clean();
   if (which === 'all' || which === 'faults') await faults();
   if (which === 'all' || which === 'limits') await limits();
+  if (which === 'all' || which === 'famous') await famous();
   if (which === 'all' || which === 'upgrade') await upgrade();
 } catch (e) { failed++; console.error('FAIL  crashed:', e); }
 server.closeAllConnections();

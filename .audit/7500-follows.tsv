@@ -15,3 +15,6 @@ ts	phase	decision	why	evidence	result
 2026-12-06T23:51:24Z	fix	Harness waits on a timer, not a frame	requestAnimationFrame never fires in a hidden tab	scripts/stress.mjs settle()	see the next row
 2026-12-07T00:06:42Z	verify	Rerun all scenarios with the fixed harness	The harness changed	.audit/full-fast.log	all pass (the limits scenario was interrupted once and rerun); a 200-follow real-time run now ends by itself in 4 min
 2026-12-07T00:06:43Z	verify	One unit test failed once, then 38 full runs passed, 10 of them under CPU load	The failing run took 6.7 s instead of 1 s; a slow cold import hitting the 5 s limit is likely, not proven	the failing test's name was not captured	open
+2026-12-07T00:41:32Z	followback	Ask Instagram about each friend when followers are too many to read	User chose it for 1,000 follows and 100,000 followers	scripts/stress.mjs famous	167 questions, 69 not following back, all correct (simulated)
+2026-12-07T00:41:33Z	review	Independent review: a list ending up to 5% short counted as complete	It could list people who do follow back	src/core.ts markFriends	fixed, with most of the minor findings
+2026-12-07T00:41:33Z	fix	Flaky unit test: storage.test.ts loaded the icon package inside its 5 s limit	The failure showed up again and was named	src/lib/storage.test.ts	fixed

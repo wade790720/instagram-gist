@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { record } from './error-log';
 import { checkCancel, gemini, Notice } from './gemini';
 import { t, when } from './i18n';
-import { dropReadings, fromIg } from './ig';
+import { dropReadings, followsMe, fromIg } from './ig';
 import { clearThumbs, imageJobs, moveAvatars, pool } from './thumbs';
 import { allItems, askConfirm, askText, db, DB_KEYS, DEFAULTS, emit, progress, save, status, ui, uiLang, type DB, type Settings } from './store';
 
@@ -48,7 +48,7 @@ export function cancelRun() {
 
 // Follow lists report IG's own count, so the bar can show a real percentage.
 const listProgress = (key: string) => (n: number, total: number | undefined, capShare: number, resumed: boolean) => {
-  const p = total ? Math.max(Math.min(n / total, 1), capShare) : 'busy';
+  const p = total ? Math.min(Math.max(n / total, capShare), 1) : 'busy';
   progress(p, t(key, n, total ?? '…'));
   if (resumed && typeof p === 'number') ui.phaseFrom = p;
 };
@@ -62,6 +62,7 @@ async function downloadImages() {
 
 const FOLLOW_PAGES = 700; // IG allows 7,500 follows and sends at least 12 a page
 const FOLLOWER_PAGES = 40;
+const EXTRA_FOLLOWER_PAGES = 40; // read without counting: about 2 more minutes, and the answer is exact every day
 
 async function syncFollows() {
   progress('busy', t('syncingFollowing', 0, '…'));
@@ -76,13 +77,22 @@ async function syncFollows() {
     throw new Notice(t('followingShrank', n, db.following.length));
   }
   // IG says there are more accounts than it sent: add these, and drop nobody.
-  const merged = () => (following.cut ? Core.mergeById : Core.keepCats)(following.items, db.following);
+  // After a change of account, the stored follows are someone else's.
+  const sameAccount = !db.lastSync.uid || db.lastSync.uid === following.uid;
+  const merged = () => (following.cut && sameAccount ? Core.mergeById : Core.keepCats)(following.items, db.following);
   // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
-  // shortcut: about 1000 followers read; past that, some mutual friends show as not following back, and the list says so.
+  // About 1000 followers are read. Past that, checkFollowBacks() asks about each friend, unless the rest of the list is shorter.
   progress('busy', t('syncingFollowers', 0, '…'));
-  let followers: Awaited<ReturnType<typeof fromIg<Parameters<typeof Core.idOf>[0], { id: string }>>>;
+  const readFollowers = (maxPages: number) =>
+    fromIg('followers', (u: Parameters<typeof Core.idOf>[0]) => ({ id: Core.idOf(u) }), [], maxPages, listProgress('syncingFollowers'));
+  let followers: Awaited<ReturnType<typeof readFollowers>>;
   try {
-    followers = await fromIg('followers', (u: Parameters<typeof Core.idOf>[0]) => ({ id: Core.idOf(u) }), [], FOLLOWER_PAGES, listProgress('syncingFollowers'));
+    followers = await readFollowers(FOLLOWER_PAGES);
+    if (followers.cut && followers.total) {
+      const pages = Math.ceil((followers.total / followers.items.length) * followers.pages);
+      const questions = Core.maybeFriends(sameAccount ? merged() : following.items, new Set(followers.items.map(u => u.id))).length;
+      if (pages - followers.pages <= Math.max(questions, EXTRA_FOLLOWER_PAGES)) followers = await readFollowers(pages + 10);
+    }
   } catch (e) {
     // Nothing stored yet, so there are no flags to protect: show the accounts now. The next sync only needs the followers.
     if (!db.following.length) { db.following = merged(); await save(); }
@@ -94,12 +104,44 @@ async function syncFollows() {
   }
   delete db.shortFollowing;
   const fresh = merged();
-  Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang);
+  // Who follows back is about one account; another account's answers say nothing here.
+  if (!sameAccount) for (const u of fresh) { u.mutual = false; delete u.checked; }
+  const gap = followers.total === undefined ? Infinity : followers.total - followers.items.length;
+  const coverage = followers.cut ? 'part' : gap <= Math.max(5, followers.items.length / 100) ? 'all' : 'most';
+  Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang, coverage, Date.now());
   db.following = fresh;
-  Object.assign(db.lastSync, { following: Date.now(), followersCut: followers.cut });
+  Object.assign(db.lastSync, { following: Date.now(), uid: following.uid });
   await save();
   await dropReadings('following', 'followers');
   if (following.cut) toast(t('followingPartial', n, following.total ?? '?'), { duration: 10000 });
+}
+
+/** For accounts with too many followers to read: asks Instagram about friends one by one. */
+async function checkFollowBacks() {
+  const { uid } = db.lastSync;
+  const todo = uid ? Core.friendsToCheck(db.following, db.settings.lang, Date.now()) : [];
+  if (!todo.length) return;
+  const byId = new Map(todo.map(u => [u.id, u]));
+  let n = 0;
+  progress(0, t('checkingBack', 0, todo.length));
+  try {
+    const ok = await followsMe([...byId.keys()], async (id, yes, answeredFor) => {
+      if (answeredFor !== uid) {
+        db.lastSync.following = 0; // read this account's lists on the next sync
+        throw new Notice(t('accountChanged'), true);
+      }
+      const u = byId.get(id)!;
+      const news = !yes && (u.mutual || !u.checked);
+      Object.assign(u, { mutual: yes, checked: Date.now() });
+      if (!u.private) Core.labelFriends([u], db.settings.lang); // a public account that stopped following back is no friend
+      if (news && u.cat === Core.friendsLabel(db.settings.lang)) delete db.lastSync.noBackShown;
+      progress(++n / todo.length, t('checkingBack', n, todo.length));
+      if (n % 10 === 0) await save();
+    });
+    if (!ok) void record(new Error('follow-back check: no answers'), 'action').catch(() => {});
+  } finally {
+    await save();
+  }
 }
 
 export const sync = () => run(async () => {
@@ -114,7 +156,9 @@ export const sync = () => run(async () => {
   await dropReadings('saved');
   emit();
 
-  if (Date.now() - (db.lastSync.following || 0) > DAY) {
+  // Data from a version that did not store the account: friends cannot be checked until the lists are read again.
+  const noAccount = !db.lastSync.uid && Core.uncheckedFriends(db.following, db.settings.lang).length > 0;
+  if (noAccount || Date.now() - (db.lastSync.following || 0) > DAY) {
     // 7,500 follows take about 20 minutes to read, so new posts get sorted first and can be used meanwhile.
     if (db.settings.apiKey && db.saved.some(x => !x.cat)) {
       await downloadImages();
@@ -127,7 +171,8 @@ export const sync = () => run(async () => {
   await downloadImages();
   if (!db.settings.apiKey) return status(t('needKey'));
   await categorize();
-  // Once per follow-list read. Stored, not a local flag: a sync that fails after the read still pops up on the next one.
+  await checkFollowBacks();
+  // Once per follow-list read, and again when a check found someone. Stored, not a local flag: a sync that fails after the read still pops up on the next one.
   if (db.lastSync.noBackShown !== db.lastSync.following && Core.noBackFriends(db.following, db.settings.lang).length) {
     ui.noBackOpen = true;
     db.lastSync.noBackShown = db.lastSync.following;
@@ -419,7 +464,8 @@ export async function clearAll() {
 
 /** Stored data in any shape an older version wrote. Only upgrade() reads it. */
 type Legacy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-type Stored = Partial<Omit<DB, 'summaries' | 'saved' | 'following'>> & {
+type Stored = Partial<Omit<DB, 'summaries' | 'saved' | 'following' | 'lastSync'>> & {
+  lastSync?: DB['lastSync'] & { followersCut?: boolean };
   summaries?: Parameters<typeof Core.normalizeSummaries>[0];
   saved?: Legacy<Post, 'pic' | 'thumb'>[];
   following?: Legacy<User, 'pic' | 'private' | 'mutual'>[];
@@ -435,7 +481,7 @@ export function upgrade(s: Stored, lang: Lang): DB {
   if ((settings.followView as string) === 'list') settings.followView = 'compact';
   // gemini-2.x returns 404 for keys created after 2026-09-18; move saved settings off it.
   if (/^gemini-2\./.test(settings.model)) settings.model = DEFAULTS.model;
-  const lastSync = { ...s.lastSync };
+  const { followersCut, ...lastSync } = { ...s.lastSync };
   // Posts stored before covers (thumb) or avatars (pic) existed: fill '' and refetch the whole list on the next sync.
   if (s.saved?.some(p => p.pic === undefined || p.thumb === undefined)) lastSync.saved = 0;
   // Older versions let the model file posts under 好友. Those go back to unsorted; hand-picked ones stay.
@@ -449,7 +495,9 @@ export function upgrade(s: Stored, lang: Lang): DB {
   // Follows stored before the friend signals (private, mutual) or avatars (pic) existed: refetch on the next sync.
   const first = s.following?.[0];
   if (first && (first.private === undefined || first.mutual === undefined || first.pic === undefined)) lastSync.following = 0;
-  const following = Core.uniqById((s.following ?? []).map(u => ({ ...u, pic: u.pic ?? '', private: u.private ?? false, mutual: u.mutual ?? false })));
+  // Before `checked` existed, a follower list read to its end (followersCut false) was what confirmed everyone.
+  const confirmed = followersCut === false && lastSync.following ? { checked: lastSync.following } : {};
+  const following = Core.uniqById((s.following ?? []).map(u => ({ ...confirmed, ...u, pic: u.pic ?? '', private: u.private ?? false, mutual: u.mutual ?? false })));
   return {
     ...s, settings, following, saved, lastSync,
     summaries: Core.normalizeSummaries(s.summaries),

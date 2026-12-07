@@ -41,13 +41,13 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
   );
   const friends = tab === 'following' && followersKnown() && cat === Core.friendsLabel(db.settings.lang);
   const noBack = Core.noBackFriends(shown as User[], db.settings.lang);
+  const open = Core.uncheckedFriends(shown as User[], db.settings.lang).length;
   return (
     <>
       {club}
       {friends && (
-        // shortcut: sync reads at most 1000 followers, so past that some mutual friends show as not following back.
         <div className="mx-8 mt-2 flex flex-wrap items-center gap-3 text-sm text-text-secondary max-md:mx-4">
-          <span className="min-w-0 flex-1">{t('friendsNoBack', shown.length, noBack.length, when(db.lastSync.following))}</span>
+          <span className="min-w-0 flex-1">{t('friendsNoBack', shown.length, noBack.length, when(db.lastSync.following))}{open > 0 && ` ${t('noBackOpen', open)}`}</span>
           {noBack.length > 0 && (
             // A plain button: the shared Button styles would override the caution tint.
             <button type="button" aria-pressed={onlyNoBack} onClick={() => setOnlyNoBack(!onlyNoBack)}
@@ -80,7 +80,7 @@ function UserGrid({ users, cats, compact, friendsLabel }: { users: User[]; cats:
               {u.verified && <CircleCheckFill aria-label={t('verified')} className={cn('shrink-0 text-sky-600', compact ? 'size-3.5' : 'size-4')} />}
             </span>
             {!compact && <span className="w-full truncate text-xs text-muted-foreground">{u.name || ' '}</span>}
-            {followersKnown() && u.cat === friendsLabel && !u.mutual && <span className="rounded-full bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}
+            {followersKnown() && u.cat === friendsLabel && !u.mutual && u.checked && <span className="rounded-full bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}
             <a href={`https://www.instagram.com/${u.username}/`} target="_blank" rel="noreferrer" aria-label={`@${u.username}`} title={u.name ? `@${u.username} · ${u.name}` : `@${u.username}`}
               className={cn('absolute inset-0 z-10', compact ? 'rounded-lg' : 'rounded-xl')} />
             <div className={cn('relative z-20 w-full', compact ? 'mt-1.5' : 'mt-3')}><TopicPicker x={u} cats={cats} className="mx-auto" /></div>
