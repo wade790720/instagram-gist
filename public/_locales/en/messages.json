@@ -84,7 +84,7 @@
   "igLimited": { "message": "Instagram is limiting reads for now, so sync stopped to protect your account. What was read is saved. Press Sync in an hour to continue. If it keeps happening, open instagram.com and check for a message to confirm." },
   "followingPartial": { "message": "Instagram only returned $1 of $2 accounts you follow. These are used for now, and the next full read tries again." },
   "syncUnfinished": { "message": "Follow list read up to $1 / $2. Press Sync to continue." },
-  "accountChanged": { "message": "The Instagram account changed during the sync, so this list was not used. Press Sync again." },
+  "otherAccount": { "message": "You're logged in to a different Instagram account than the one saved here, so nothing was synced. Switch back, or press Delete all data in Settings to use this account." },
   "topics": { "message": "Topics" },
   "sources": { "message": "Sources: $1" },
   "sectionData": { "message": "Data" },

@@ -10,7 +10,7 @@ export interface DB {
   saved: Post[];
   summaries: Summaries;
   settings: Settings;
-  /** noBackShown: the `following` time whose not-following-back list already popped up. uid: the account `following` belongs to.
+  /** noBackShown: the `following` time whose not-following-back list already popped up. uid: the account all this data belongs to.
    *  follower: someone known to follow it. asked: when friends were last looked up one by one.
    *  savedAll: the last finished check of all saved posts. savedAllTry: the last page any such check read, finished or not; its cooldown counts from here. */
   lastSync: {

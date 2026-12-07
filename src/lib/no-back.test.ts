@@ -17,7 +17,7 @@ vi.mock('./ig', () => ({
     if (kind === 'followers') pagesAsked.push(maxPages);
     return {
       items: (kind === 'saved' ? [] : kind === 'following' ? follows : followers.read).map(friend).map(slim),
-      cut: kind === 'followers' && followers.cut, total: kind === 'followers' ? followers.total ?? followers.read.length : undefined, pages: 40, uid: account,
+      cut: kind === 'followers' && followers.cut, total: kind === 'followers' ? followers.total ?? followers.read.length : undefined, pages: 40, uid: 'me',
     };
   },
   followsMe: async (people: { id: string }[], _control: object, onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => {
@@ -103,23 +103,17 @@ test('with too many followers to read, each friend is asked about, remembered, a
   followsBack.clear();
   assert.deepEqual(await nextDay(), ['1', '2', '3']);
   assert.deepEqual(names(), ['u1', 'u2', 'u3']);
-
-  account = 'other';
-  followsBack.add('1').add('2').add('3');
-  assert.deepEqual(await nextDay(), ['1', '2', '3'], 'answers about another account are not reused');
-  assert.deepEqual(names(), []);
-  account = 'me';
 });
 
-test('answers for another account are refused, and its lists are read next time', async () => {
+test('answers for another account are refused', async () => {
   const { sync } = await import('./actions');
   const { db } = await import('./store');
   Object.assign(db, { saved: [], lastSync: { following: Date.now(), uid: 'me', follower: { id: '77', username: 'u77' } }, following: [{ id: '1', username: 'u1', name: '', private: true, verified: false, mutual: false, pic: '', cat: '好友', kind: 'person' }] });
   account = 'other';
   await sync();
   account = 'me';
+  assert.deepEqual(asked.slice(-1), ['1']);
   assert.equal(db.following[0].checked, undefined);
-  assert.equal(db.lastSync.following, 0);
 });
 
 test('the follower list is read to its end when that takes fewer requests than asking', async () => {

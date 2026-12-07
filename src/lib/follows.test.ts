@@ -3,13 +3,13 @@ import { test, vi } from 'vitest';
 import '@/dev/mock';
 
 Object.assign(globalThis, { caches: { open: async () => ({ keys: async () => [] }) } }); // Node has none; sync checks it for images
-const ig = { following: [] as number[], cut: false, followersFail: false, followersUid: 'me' };
+const ig = { following: [] as number[], cut: false, followersFail: false };
 vi.mock('./ig', () => ({
   dropReadings: async () => {},
   fromIg: async (kind: string, slim: (raw: object) => object) => {
     if (kind === 'followers' && ig.followersFail) throw new Error('limited');
     const ids = kind === 'following' ? ig.following : [];
-    return { items: ids.map(pk => slim({ pk, username: 'u' + pk })), cut: kind === 'following' && ig.cut, uid: kind === 'followers' ? ig.followersUid : 'me' };
+    return { items: ids.map(pk => slim({ pk, username: 'u' + pk })), cut: kind === 'following' && ig.cut, uid: 'me' };
   },
 }));
 vi.mock('./gemini', async orig => ({ ...(await orig<typeof import('./gemini')>()), gemini: async (prompt: string) => { prompts.push(prompt); return '{}'; } }));
@@ -18,7 +18,7 @@ const { sync } = await import('./actions');
 const { db } = await import('./store');
 const ids = () => db.following.map(u => Number(u.id)).sort((a, b) => a - b);
 const start = (patch: Partial<typeof ig>, stored: number[] = []) => {
-  Object.assign(ig, { following: [], cut: false, followersFail: false, followersUid: 'me' }, patch);
+  Object.assign(ig, { following: [], cut: false, followersFail: false }, patch);
   Object.assign(db, { saved: [], lastSync: {}, following: stored.map(i => ({ id: String(i), username: 'u' + i, name: '', private: false, verified: false, mutual: false, pic: '', cat: '設計', manual: true })) });
 };
 
@@ -42,12 +42,6 @@ test('a first sync whose follower read fails still shows the follows, and reads 
   await sync();
   assert.deepEqual(ids(), [1, 2]);
   assert.ok(!db.lastSync.following);
-});
-
-test('follows of one account are never matched with followers of another', async () => {
-  start({ following: [7], followersUid: 'someone else' }, [1]);
-  await sync();
-  assert.deepEqual(ids(), [1]);
 });
 
 test('a few sorted posts do not narrow the topics for follows, even a day after the quota ran out', async () => {

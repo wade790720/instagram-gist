@@ -34,13 +34,14 @@ Object.assign(globalThis.chrome, {
   },
 });
 const { fromIg, followsMe, dropReadings } = await import('./ig');
+const { db } = await import('./store');
 const go = async (known: string[] = [], maxPages = 40) => {
   const seen: [number, boolean][] = [];
   const r = await fromIg('following', (u: { pk: number }) => ({ id: String(u.pk) }), known, maxPages, (n, _total, _share, resumed) => seen.push([n, resumed]));
   return { ids: r.items.map(x => Number(x.id)), cut: r.cut, seen };
 };
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-beforeEach(async () => { await dropReadings(); answer = () => undefined; uid = 'me'; deaf = false; read.length = closed.length = 0; });
+beforeEach(async () => { await dropReadings(); answer = () => undefined; uid = 'me'; db.lastSync = {}; deaf = false; read.length = closed.length = 0; });
 
 test('stops at the first known account and closes the tab it opened', async () => {
   assert.deepEqual((await go(['4'])).ids, [1, 2, 3]);
@@ -113,6 +114,25 @@ test('a finished read is not handed to another account, and a switch in the midd
   answer = (from, nth) => { if (from === 4 && nth === 1) uid = 'third'; return undefined; };
   assert.deepEqual((await go()).ids, ALL);
   assert.deepEqual(read, [0, 2, 4, 0, 2, 4, 6, 8]);
+});
+
+test('another account is refused at its first page, and the read of the stored account goes on later', async () => {
+  db.lastSync.uid = 'me';
+  answer = from => { if (from === 4) uid = 'someone else'; return undefined; };
+  await assert.rejects(go, /Instagram/);
+  assert.deepEqual(read, [0, 2, 4, 0], 'a switch in the middle');
+  await assert.rejects(go);
+  assert.deepEqual(read, [0, 2, 4, 0, 0], 'a switch before the sync');
+  answer = from => (from === 6 ? { error: 'limited', items: [] } : undefined);
+  uid = 'me';
+  await assert.rejects(go);
+  uid = 'someone else';
+  await assert.rejects(go);
+  uid = 'me';
+  answer = () => undefined;
+  read.length = 0;
+  assert.deepEqual((await go()).ids, ALL);
+  assert.deepEqual(read, [6, 8]);
 });
 
 test('a tab that does not answer the account check costs no progress', async () => {

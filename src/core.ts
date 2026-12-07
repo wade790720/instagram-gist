@@ -163,7 +163,7 @@ export function applyFriendCheck(batch: User[], map: Record<string, unknown>, l:
     const v = map[String(i + 1)];
     if (v !== 'person' && v !== 'page' && v !== 'unsure') return;
     u.kind = v === 'person' || (v === 'unsure' && u.mutual) ? 'person' : 'page';
-    if (u.kind === 'person') u.cat = lang(l).friends;
+    if (u.kind === 'person' && !u.manual) u.cat = lang(l).friends; // manual: moved by hand while the AI was answering
   });
 }
 
@@ -266,6 +266,7 @@ const fitsRule = (name: string, l: string) => (l === 'zh' ? [...name].length ===
 export function applyCategories(batch: Tagged[], map: Record<string, unknown>, known: string[] = [], l?: string) {
   let n = 0;
   batch.forEach((x, i) => {
+    if (x.cat) return; // moved by hand while the AI was answering
     const c = map[String(i + 1)];
     if (typeof c !== 'string' || !c.trim()) return;
     const name = c.trim();
@@ -290,12 +291,19 @@ const SMALL = 5;
 /**
  * Topics the AI sorts into. Once anything is sorted, the user's own topics plus the ones they added in Settings;
  * before that, the starter list plus the added ones, so one added topic never replaces the whole starter list.
- * `starters` keeps the starter list on offer even after something is sorted.
+ * `starters` keeps the starter list on offer even after something is sorted. `keep` counts as used topics.
  */
-export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string, starters = false) {
+export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string, starters = false, keep: string[] = []) {
   const L = lang(l);
-  const used = groupCounts(items).map(([c]) => c).filter(c => c !== L.friends);
+  const used = [...keep, ...groupCounts(items).map(([c]) => c)].filter(c => c !== L.friends);
   return [...new Set([...used, ...(starters || !used.length ? [...L.topics, L.other] : []), ...Object.keys(defs)])];
+}
+
+/** The topics a re-sort sorts into. None after a change of language: the names are then in the old one, so a new list starts. */
+export function topicsToKeep(items: Tagged[], defs: Record<string, string>, l: string, starters: boolean) {
+  const used = groupCounts(items).map(([c]) => c);
+  const chinese = used.filter(c => /\p{Script=Han}/u.test(c)).length;
+  return (l === 'zh' ? chinese * 2 >= used.length : chinese * 2 <= used.length) ? sortTopics(items, defs, l, starters) : [];
 }
 
 /** `keep` names topics the user set up in Settings; they are never merged away for being small. */

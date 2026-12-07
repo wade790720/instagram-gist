@@ -84,7 +84,7 @@
   "igLimited": { "message": "Instagram 暫時限制讀取，先停下來保護你的帳號。讀到的都存好了，過一小時再按「同步」會接著讀。如果一直這樣，打開 instagram.com 看看有沒有要你確認的訊息。" },
   "followingPartial": { "message": "Instagram 只給了 $1 / $2 個追蹤帳號，先用這些。下次重抓時會再試。" },
   "syncUnfinished": { "message": "追蹤名單讀到 $1 / $2，按「同步」會接著讀。" },
-  "accountChanged": { "message": "同步途中換了 Instagram 帳號，這次的名單沒有採用。請再按一次「同步」。" },
+  "otherAccount": { "message": "目前登入的 Instagram 帳號和這裡的資料不是同一個，所以沒有同步，資料沒有變動。請換回原本的帳號；要改用這個帳號，先到設定按「刪除所有資料」。" },
   "topics": { "message": "分類" },
   "sources": { "message": "$1 則來源" },
   "sectionData": { "message": "資料" },

@@ -1,7 +1,7 @@
 import { uniqById } from '@/core';
 import { checkCancel, Notice, pause } from './gemini';
 import { t } from './i18n';
-import { ui } from './store';
+import { db, ui } from './store';
 
 type Kind = 'saved' | 'following' | 'followers';
 type Ask = Kind | 'me' | 'followsMe';
@@ -149,6 +149,7 @@ const breathe = (n: number) => pause(2000 + Math.random() * 3000 + (n % REST_EVE
 /**
  * Reads a list page by page until it reaches an id in `known`, runs out, or hits `maxPages`, and continues a read
  * that was cut off in the last week, or one that hit a lower `maxPages`.
+ * Refuses any account but the one db holds.
  * `cut`: Instagram has more than was read. The caller drops the stored read with dropReadings() once db holds the list.
  */
 export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw: R) => S, known: string[], maxPages: number,
@@ -176,6 +177,8 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
           continue;
         }
         if (page.error) throw new Error(t('igRefused', page.error));
+        // Mixed with another account's lists, the stored topics would be lost.
+        if (db.lastSync.uid && page.uid !== db.lastSync.uid) throw new Notice(t('otherAccount'), true);
         resumed = false;
         const batch = (page.items as R[]).map(slim);
         const stop = batch.findIndex(x => seen.has(x.id));

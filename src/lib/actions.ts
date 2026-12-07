@@ -82,9 +82,7 @@ async function syncFollows() {
     throw new Notice(t('followingShrank', n, db.following.length));
   }
   // IG says there are more accounts than it sent: add these, and drop nobody.
-  // After a change of account, the stored follows are someone else's.
-  const sameAccount = !db.lastSync.uid || db.lastSync.uid === following.uid;
-  const merged = () => (following.cut && sameAccount ? Core.mergeById : Core.keepCats)(following.items, db.following);
+  const merged = () => (following.cut ? Core.mergeById : Core.keepCats)(following.items, db.following);
   // Followers come first: the new list has no mutual flags until they are read, so a failed read must leave db alone.
   // About 1000 followers are read. Past that, checkFollowBacks() asks about each friend, unless the rest of the list is shorter.
   progress('busy', t('syncingFollowers', 0, '…'));
@@ -95,7 +93,7 @@ async function syncFollows() {
     followers = await readFollowers(FOLLOWER_PAGES);
     if (followers.cut && followers.total) {
       const pages = Math.ceil((followers.total / followers.items.length) * followers.pages);
-      const questions = Core.maybeFriends(sameAccount ? merged() : following.items, new Set(followers.items.map(u => u.id))).length;
+      const questions = Core.maybeFriends(merged(), new Set(followers.items.map(u => u.id))).length;
       if (pages - followers.pages <= Math.max(questions, EXTRA_FOLLOWER_PAGES)) followers = await readFollowers(pages + 10);
     }
   } catch (e) {
@@ -103,19 +101,13 @@ async function syncFollows() {
     if (!db.following.length) { db.following = merged(); await save(); }
     throw e;
   }
-  if (followers.uid !== following.uid) {
-    await dropReadings('following', 'followers');
-    throw new Notice(t('accountChanged'), true);
-  }
   delete db.shortFollowing;
   const fresh = merged();
-  // Who follows back is about one account; another account's answers say nothing here.
-  if (!sameAccount) for (const u of fresh) { u.mutual = false; delete u.checked; }
   const gap = followers.total === undefined ? Infinity : followers.total - followers.items.length;
   const coverage = followers.cut ? 'part' : gap <= Math.max(5, followers.items.length / 100) ? 'all' : 'most';
   Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang, coverage, Date.now());
   db.following = fresh;
-  Object.assign(db.lastSync, { following: Date.now(), uid: following.uid, follower: followers.items.at(-1) }); // the last one: if IG ignored the search text, it would send the first ones
+  Object.assign(db.lastSync, { following: Date.now(), follower: followers.items.at(-1) }); // the last one: if IG ignored the search text, it would send the first ones
   await save();
   await dropReadings('following', 'followers');
   if (following.cut) toast(t('followingPartial', n, following.total ?? '?'), { duration: 10000 });
@@ -133,10 +125,7 @@ async function checkFollowBacks() {
   progress(0, t('checkingBack', 0, todo.length));
   try {
     const ok = await followsMe(todo, follower, async (id, yes, answeredFor) => {
-      if (answeredFor !== uid) {
-        db.lastSync.following = 0; // read this account's lists on the next sync
-        throw new Notice(t('accountChanged'), true);
-      }
+      if (answeredFor !== uid) throw new Notice(t('otherAccount'), true);
       const u = byId.get(id)!;
       const news = !yes && (u.mutual || !u.checked);
       Object.assign(u, { mutual: yes, checked: Date.now() });
@@ -195,6 +184,8 @@ async function dropUnsaved(all: boolean) {
 
 export const sync = () => syncSaved(false);
 
+const followsUnsorted = () => !db.following.some(u => u.cat && u.cat !== Core.friendsLabel(db.settings.lang));
+
 /** A sync that checks every saved post for un-saves, not only the recent ones. */
 export async function checkAll() {
   if (checkAllWait()) return void toast(t('checkAllWait', Math.ceil(checkAllWait() / 60_000)));
@@ -222,7 +213,7 @@ async function syncSteps(all: boolean, onRecentOnly: (n: number) => void) {
   const saved = await fromIg('saved', Core.slimPost, first ? [] : db.saved.map(x => x.id), SAVED_PAGES,
     n => progress('busy', t('syncingSaved', n)));
   db.saved = Core.mergeById(saved.items, db.saved);
-  db.lastSync.saved = Date.now();
+  Object.assign(db.lastSync, { saved: Date.now(), uid: saved.uid });
   // With nothing stored before, that read was already the whole list.
   if (empty) db.lastSync.savedAll = db.lastSync.savedAllTry = Date.now();
   await save();
@@ -232,9 +223,9 @@ async function syncSteps(all: boolean, onRecentOnly: (n: number) => void) {
   const due = Date.now() - (db.lastSync.savedAll ?? 0) > DAY && !checkAllWait();
   const recentOnly = first || empty ? 0 : await dropUnsaved(all || due);
 
-  // Data from a version that did not store the account: friends cannot be checked until the lists are read again.
-  const noAccount = !db.lastSync.uid && Core.uncheckedFriends(db.following, db.settings.lang).length > 0;
-  if (noAccount || Date.now() - (db.lastSync.following || 0) > DAY) {
+  // Data from a version that did not store a follower: friends cannot be checked until the lists are read again.
+  const noFollower = !db.lastSync.follower && Core.uncheckedFriends(db.following, db.settings.lang).length > 0;
+  if (noFollower || Date.now() - (db.lastSync.following || 0) > DAY) {
     // 7,500 follows take about 20 minutes to read, so new posts get sorted first and can be used meanwhile.
     if (db.settings.apiKey && db.saved.some(x => !x.cat)) {
       await downloadImages();
@@ -258,7 +249,8 @@ async function syncSteps(all: boolean, onRecentOnly: (n: number) => void) {
   status(t('synced', new Date().toLocaleTimeString()));
 }
 
-export async function categorize(mergeSmall = true) {
+/** `topics`: the list to sort into when nothing has a topic yet, instead of the starter list. */
+export async function categorize(mergeSmall = true, topics: string[] = []) {
   const first = !allItems().some(x => x.cat);
   const candidates = Core.friendCandidates(db.following);
   for (let i = 0; i < candidates.length; i += FRIEND_CHECKS_PER_CALL) {
@@ -272,12 +264,12 @@ export async function categorize(mergeSmall = true) {
   for (const [list, size] of [[db.following, FOLLOWS_PER_CALL], [db.saved, POSTS_PER_CALL]] as [Item[], number][]) {
     const todo = list.filter(x => !x.cat);
     // A handful of saved posts must not decide the topics for thousands of follows.
-    const starters = list === db.following && !list.some(u => u.cat && u.cat !== Core.friendsLabel(db.settings.lang));
+    const starters = list === db.following && !topics.length && followsUnsorted();
     for (let i = 0; i < todo.length; i += size) {
       checkCancel();
       progress(i / todo.length, t('categorizing', i, todo.length));
       const batch = todo.slice(i, i + size);
-      const known = Core.sortTopics(allItems(), db.defs, db.settings.lang, starters);
+      const known = Core.sortTopics(allItems(), db.defs, db.settings.lang, starters, topics);
       const answer = Core.parseJson(await gemini(Core.categorizePrompt(batch, known, db.settings.lang, db.defs), true, db.settings.model));
       Core.applyCategories(batch, answer, known, db.settings.lang);
       db.onboarded = true;
@@ -520,13 +512,28 @@ export async function saveSettings(s: typeof db.settings) {
 
 export const resortAll = async () => {
   if (!(await askConfirm({ msg: t('confirmResort'), ok: t('recategorize') }))) return;
-  run(async () => {
+  await run(async () => {
+    const { apiKey, lang } = db.settings;
+    if (!apiKey) return status(t('needKey'));
+    const topics = Core.topicsToKeep(allItems(), db.defs, lang, db.following.some(u => !u.cat) && followsUnsorted());
+    const old = new Map(allItems().map(x => [x, x.cat]));
+    const { summaries } = db;
     for (const x of allItems()) if (!x.manual) delete x.cat;
-    Core.labelFriends(db.following, db.settings.lang);
+    Core.labelFriends(db.following, lang);
     db.summaries = {};
+    // Not saved here: categorize() saves with the first answer, so a closed page loses nothing.
+    try {
+      await categorize(true, topics);
+    } catch (e) {
+      // Nothing sorted yet (no quota, offline, stopped): put it all back. Later, "Sort the rest" goes on from here.
+      if (!allItems().some(x => x.cat && !x.manual && x.cat !== Core.friendsLabel(lang))) {
+        for (const [x, cat] of old) if (cat) x.cat ??= cat;
+        db.summaries = summaries;
+        await save();
+      }
+      throw e;
+    }
     await save();
-    if (!db.settings.apiKey) return status(t('needKey'));
-    await categorize();
     status('');
   });
 };
