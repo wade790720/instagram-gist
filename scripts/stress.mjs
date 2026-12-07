@@ -135,7 +135,7 @@ async function browser() {
     async settle(limit = 45 * 60_000) {
       await sleep(400);
       for (const from = Date.now(); await b.running();) { if (Date.now() - from > limit) throw new Error('still running: ' + await evaluate(`return document.querySelector('[aria-live=polite]')?.innerText`)); await sleep(250); }
-      return evaluate(`await new Promise(r => requestAnimationFrame(() => r())); const said = [...__toasts]; __toasts.clear(); return said;`);
+      return evaluate(`await new Promise(r => setTimeout(r, 100 * ${SPEED})); const said = [...__toasts]; __toasts.clear(); return said;`);
     },
     state: () => evaluate(`
       const all = await chrome.storage.local.get(null);

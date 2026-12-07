@@ -1,0 +1,38 @@
+
+== clean: 7500 follows, 400 saved, waits x1 faster ==
+PASS  the tab runs in the background
+took 18879 s; 352 IG pages; 76 AI calls; 7900 images
+{
+  following: 7500,
+  unique: 7500,
+  saved: 400,
+  unsorted: 0,
+  savedUnsorted: 0,
+  mutual: 900,
+  kb: {
+    clubHint: 0,
+    defs: 0,
+    following: 3764,
+    lastSync: 0,
+    onboarded: 0,
+    saved: 153,
+    settings: 0,
+    summaries: 0
+  },
+  long: { count: 0, max: 0, sum: 0 },
+  heapMB: 14
+} [ '已同步（上午2:59:21）' ]
+PASS  every follow is stored once  (7500/7500)
+PASS  every saved post is stored  (400)
+PASS  everything is sorted  ([0,0])
+PASS  one sync fits in half the free daily quota (about 500 calls)  (76)
+FAIL  a real-time sync ends within 35 minutes  (315 min)
+PASS  the page never freezes for half a second  ({"count":0,"max":0,"sum":0})
+PASS  saved posts are sorted before the long follow read starts  (3 AI calls before page 17)
+PASS  the app reopens in under 2 s  (691 ms)
+PASS  stored data stays under 20 MB  ({"clubHint":0,"defs":0,"following":3764,"lastSync":0,"onboarded":0,"saved":153,"settings":0,"summaries":0})
+PASS  the not-following-back list grows as it scrolls  ([60,120])
+PASS  the freeze detector sees a deliberate 200 ms freeze
+PASS  switching tab, searching and the dialog each answer within 300 ms  ({"tab":101,"search":130,"clear":110,"dialog":160,"noBack":"沒回追（1105）","before":60,"after":120})
+
+1 failed

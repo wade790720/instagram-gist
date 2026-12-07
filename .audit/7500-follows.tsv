@@ -1,0 +1,17 @@
+ts	phase	decision	why	evidence	result
+2026-12-06T18:08:24Z	frame	Target is 7,500 follows, Instagram's own limit; follower volume is out of scope	User's answer	chat 2026-12-07	predicate: node scripts/stress.mjs all passes
+2026-12-06T18:08:24Z	frame	Commit on branch only, no merge, no push	User said commit first, they will check	chat 2026-12-07	ok
+2026-12-06T18:08:24Z	frame	Keep 2-5 s between IG pages	The pacing question was skipped, so nothing gets faster	src/lib/ig.ts	ok
+2026-12-06T23:51:21Z	baseline	Measure main before changing it	Find what breaks first	scripts/stress.mjs	1,000 of 7,500 follows stored with no warning; 79 MB of avatars in one storage entry once the cap was lifted
+2026-12-06T23:51:21Z	build	Store read progress and resume from it	A stop, crash or IG limit must not cost the pages already read	b4be37e	ok
+2026-12-06T23:51:21Z	build	Stop at once on an IG limit, retry only lost connections and 5xx	Retrying into a limit risks the account	src/lib/ig.ts	ok
+2026-12-06T23:51:22Z	build	Extra 20 s rest every 50 pages	Gentler on IG; costs about 2 minutes	src/lib/ig.ts	ok
+2026-12-06T23:51:22Z	build	Move avatars from storage to the Cache API	One 79 MB entry was rewritten on every save	src/lib/thumbs.ts	0 MB of avatars in storage
+2026-12-06T23:51:22Z	skip	Leave the number of AI calls as it is	76 calls, 173 at worst, against about 500 a day (code comment, not verified)	PRIVATE_EVERY=1 run	not changed
+2026-12-06T23:51:23Z	review	First independent review: 6 major findings	Short lists dropped real follows, accounts could mix, a frozen tab hung sync, and others	9b27e81	fixed
+2026-12-06T23:51:23Z	review	Second independent review	An unanswered account check threw progress away, and others	445775f	fixed except one
+2026-12-06T23:51:24Z	review	Leave offset-cursor skips after unfollowing mid-read	The fix would keep unfollowed people listed an extra day	src/lib/ig.ts	known leftover
+2026-12-06T23:51:24Z	verify	Real-time run of 445775f, tab in the background	Sped-up timers cannot show background throttling	.audit/realtime-head.log	7,500/7,500 in about 25 min (02:34:13 to 02:59:21). The log's 315 min is the harness waiting for a frame a hidden tab never draws
+2026-12-06T23:51:24Z	fix	Harness waits on a timer, not a frame	requestAnimationFrame never fires in a hidden tab	scripts/stress.mjs settle()	see the next row
+2026-12-07T00:06:42Z	verify	Rerun all scenarios with the fixed harness	The harness changed	.audit/full-fast.log	all pass (the limits scenario was interrupted once and rerun); a 200-follow real-time run now ends by itself in 4 min
+2026-12-07T00:06:43Z	verify	One unit test failed once, then 38 full runs passed, 10 of them under CPU load	The failing run took 6.7 s instead of 1 s; a slow cold import hitting the 5 s limit is likely, not proven	the failing test's name was not captured	open

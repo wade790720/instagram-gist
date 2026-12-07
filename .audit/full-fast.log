@@ -1,0 +1,59 @@
+
+== clean: 7500 follows, 400 saved, waits x60 faster ==
+took 65 s; 352 IG pages; 76 AI calls; 7900 images
+{
+  following: 7500,
+  unique: 7500,
+  saved: 400,
+  unsorted: 0,
+  savedUnsorted: 0,
+  mutual: 900,
+  kb: {
+    clubHint: 0,
+    defs: 0,
+    following: 3764,
+    lastSync: 0,
+    onboarded: 0,
+    saved: 153,
+    settings: 0,
+    summaries: 0
+  },
+  long: { count: 24, max: 87, sum: 1408 },
+  heapMB: 23
+} [ '已同步（上午7:56:39）' ]
+PASS  every follow is stored once  (7500/7500)
+PASS  every saved post is stored  (400)
+PASS  everything is sorted  ([0,0])
+PASS  one sync fits in half the free daily quota (about 500 calls)  (76)
+PASS  the page never freezes for half a second  ({"count":24,"max":87,"sum":1408})
+PASS  saved posts are sorted before the long follow read starts  (3 AI calls before page 17)
+PASS  the app reopens in under 2 s  (167 ms)
+PASS  stored data stays under 20 MB  ({"clubHint":0,"defs":0,"following":3764,"lastSync":0,"onboarded":0,"saved":153,"settings":0,"summaries":0})
+PASS  the not-following-back list grows as it scrolls  ([60,120])
+PASS  the freeze detector sees a deliberate 200 ms freeze
+PASS  switching tab, searching and the dialog each answer within 300 ms  ({"tab":25,"search":21,"clear":22,"dialog":35,"noBack":"沒回追（1105）","before":60,"after":120})
+
+== faults: dropped connection, IG limit, closed page, quota out ==
+PASS  a dropped connection and a server error are retried, and reading goes on until the IG limit  (3475)
+PASS  the IG limit is explained  (["Instagram 暫時限制讀取，先停下來保護你的帳號。讀到的都存好了，過一小時再按「同步」會接著讀。如果一直這樣，打開 instagram.com 看看有沒有要你確認的訊息。"])
+PASS  the next sync goes on from the page that hit the limit  (3500)
+PASS  after the page is closed, at most 20 pages are read again  (closed at 5000, resumed at 5000)
+PASS  running out of AI quota does not stop the Instagram read  (7500/7500)
+PASS  the quota stop is explained  (["今天的 Gemini 免費額度用完了。已完成的部分都存好了，額度恢復後再試一次，或替 API key 開啟付費。"])
+PASS  the next sync does not read the follow list again  (none)
+PASS  and sorts the rest  ([0,0])
+
+== limits: no AI quota from the start, follower list refused, then a short follow list ==
+PASS  with no AI quota and no followers, every follow and post is still stored  ([7500,400])
+
+== limits: no AI quota from the start, follower list refused, then a short follow list ==
+PASS  with no AI quota and no followers, every follow and post is still stored  ([7500,400])
+PASS  the next sync reads only the followers and sorts everything  ([900,0])
+PASS  a list Instagram cuts short drops nobody  (7500)
+
+all passed
+
+== upgrade: 7500 avatars stored the old way ==
+PASS  every old avatar is in the cache  (7500, opened in 672 ms, moved in 19 s)
+
+all passed
