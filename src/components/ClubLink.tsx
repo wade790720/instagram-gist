@@ -3,9 +3,9 @@ import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
-export const CLUB_URL = 'https://www.skool.com/wonderpocket/about';
+export const CLUB_URL = 'https://www.skool.com/forge-1085';
 // Classroom of the same community; lessons have no stable per-lesson URL yet.
-export const CLASSROOM_URL = 'https://www.skool.com/wonderpocket/classroom';
+export const CLASSROOM_URL = `${CLUB_URL}/classroom`;
 
 export function ClubLink({ className, onClose }: { className?: string; onClose?: () => void }) {
   return (
