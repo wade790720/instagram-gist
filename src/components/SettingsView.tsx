@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { ArrowUpRightFromSquare, BroomMotion, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
+import { useEffect, useState } from 'react';
+import { ArrowsRotateRight, ArrowUpRightFromSquare, BroomMotion, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
 import { friendsLabel, groupCounts, modelOptions, type Lang, type ModelTier } from '@/core';
-import { addTopic, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, tidyTopics } from '@/lib/actions';
+import { addTopic, checkAll, checkAllWait, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, tidyTopics } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { allItems, askConfirm, DEFAULTS, db, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -61,6 +61,7 @@ export function SettingsView() {
       <TopicsPanel />
 
       <Panel title={t('sectionData')} help={t('lastSync', when(db.lastSync.saved), when(db.lastSync.following))}>
+        <Row title={t('checkAll')} help={t('checkAllHelp')}><CheckAllButton /></Row>
         <Row title={t('tidy')} help={t('tidyHelp')}>
           <Button variant="outline" disabled={ui.busy || !db.settings.apiKey} onClick={tidyTopics}><BroomMotion />{t('tidy')}</Button>
         </Row>
@@ -84,6 +85,22 @@ export function SettingsView() {
         </Row>
       </Panel>
     </div>
+  );
+}
+
+function CheckAllButton() {
+  const [, tick] = useState(0);
+  const left = Math.ceil(checkAllWait() / 1000);
+  const cooling = left > 0;
+  useEffect(() => {
+    if (!cooling) return;
+    const id = setInterval(() => tick(n => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [cooling]);
+  return (
+    <Button variant="outline" disabled={ui.busy || cooling || !db.saved.length} onClick={checkAll} className="tabular-nums">
+      <ArrowsRotateRight />{cooling ? t('checkAllIn', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) : t('checkAllShort')}
+    </Button>
   );
 }
 

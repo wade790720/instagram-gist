@@ -2,7 +2,7 @@ import * as Core from '@/core';
 import type { Digest, Item, Lang, Post, User } from '@/core';
 import { toast } from 'sonner';
 import { record } from './error-log';
-import { checkCancel, gemini, Notice } from './gemini';
+import { checkCancel, gemini, Notice, pause } from './gemini';
 import { t, when } from './i18n';
 import { fromIg } from './ig';
 import { clearThumbs, coverJobs, pool } from './thumbs';
@@ -13,6 +13,10 @@ const FOLLOWS_PER_CALL = 400;
 const POSTS_PER_CALL = 150;
 const FRIEND_CHECKS_PER_CALL = 40;
 const POSTS_PER_EXTRACT = 60;
+const SAVED_PAGES = 50;
+const RECENT_PAGES = 5;
+const CHECK_ALL_COOLDOWN = 10 * 60_000;
+const ASK_ABOVE_REMOVED = 20;
 
 // Stops an action to tell the user something that is not a failure, so it is shown without the error prefix.
 
@@ -43,16 +47,83 @@ export function cancelRun() {
 const listProgress = (key: string) => (n: number, total: number | undefined, capShare: number) =>
   progress(total ? Math.max(Math.min(n / total, 1), capShare) : 'busy', t(key, n, total ?? '…'));
 
-export const sync = () => run(async () => {
-  // ponytail: 50 pages caps the first import (~1000 posts) for good: later syncs stop at the
-  // first known post, so older posts are never reached. Store next_max_id to resume if needed.
+/** Milliseconds until all saved posts may be checked again; 0 when ready. Keeps repeated presses from getting the account rate-limited. */
+export function checkAllWait() {
+  const spent = Date.now() - (db.lastSync.savedAllTry ?? 0);
+  return spent < 0 ? 0 : Math.max(CHECK_ALL_COOLDOWN - spent, 0); // spent < 0: the computer's clock was set back
+}
+
+/**
+ * Reads the saved list again from the top, all of it or only the recent pages, and drops posts the user unsaved on IG.
+ * A read that fails or is stopped throws, so it drops nothing. Returns how many posts were read, or 0 when older ones need no check.
+ */
+async function dropUnsaved(all: boolean) {
+  progress('busy', all ? t('checkingSaved', 0, db.saved.length) : t('checkingRecent', 0));
+  await pause(2000 + Math.random() * 3000); // same gap as between pages in fromIg
+  let complete = false;
+  const report = listProgress('checkingSaved');
+  const read = (await fromIg<Parameters<typeof Core.slimPost>[0]>('saved', [], all ? SAVED_PAGES : RECENT_PAGES, (n, _, capShare) => {
+    complete = capShare < 1;
+    if (!all) return progress(capShare, t('checkingRecent', n));
+    db.lastSync.savedAllTry = Date.now();
+    report(n, db.saved.length, capShare);
+  }).finally(save)).map(Core.slimPost); // a failed or stopped read must still start the cooldown
+  checkCancel();
+  if (all || complete) db.lastSync.savedAll = Date.now();
+  let gone = Core.unsavedPosts(read, db.saved, complete);
+  // Many at once can also mean IG cut the list short or another account is logged in, so the user decides.
+  // With another dialog open there is no way to ask: keep them, and a later check asks.
+  if (gone.length > ASK_ABOVE_REMOVED || gone.length > db.saved.length / 2) {
+    const yes = !ui.ask && await askConfirm({ title: t('unsavedTitle', gone.length), msg: t('unsavedConfirm', gone.length, db.saved.length), ok: t('unsavedOk'), danger: true });
+    if (!yes) gone = [];
+  }
+  const ids = new Set(gone.map(p => p.id));
+  db.saved = Core.mergeById(read, db.saved.filter(p => !ids.has(p.id)));
+  for (const id of ids) ui.picked?.delete(id);
+  if (ids.size && ui.view.cat && !allItems().some(x => x.cat === ui.view.cat)) ui.view.cat = '';
+  await save();
+  emit();
+  if (ids.size) toast(t('unsavedRemoved', ids.size));
+  return all || complete ? 0 : read.length;
+}
+
+export const sync = () => syncSaved(false);
+
+/** A sync that checks every saved post for un-saves, not only the recent ones. */
+export async function checkAll() {
+  if (checkAllWait()) return void toast(t('checkAllWait', Math.ceil(checkAllWait() / 60_000)));
+  await syncSaved(true);
+}
+
+async function syncSaved(all: boolean) {
+  if (ui.busy) return;
+  let recentOnly = 0;
+  await run(async () => { await syncSteps(all, n => { recentOnly = n; }); });
+  if (!recentOnly) return;
+  const wait = Math.ceil(checkAllWait() / 60_000);
+  toast(t('checkedRecent', recentOnly), {
+    duration: 10000,
+    ...(wait ? { description: t('checkAllWait', wait) } : { action: { label: t('checkAllShort'), onClick: () => void checkAll() } }),
+  });
+}
+
+async function syncSteps(all: boolean, onRecentOnly: (n: number) => void) {
+  // ponytail: 50 pages (~1000 posts) is as far as any sync reads, so older posts are never
+  // reached. Store next_max_id to resume if needed.
   progress('busy', t('syncingSaved', 0));
-  const saved = await fromIg<Parameters<typeof Core.slimPost>[0]>('saved', db.lastSync.saved ? db.saved.map(x => x.id) : [], 50,
+  const first = !db.lastSync.saved;
+  const empty = !db.saved.length;
+  const saved = await fromIg<Parameters<typeof Core.slimPost>[0]>('saved', first ? [] : db.saved.map(x => x.id), SAVED_PAGES,
     n => progress('busy', t('syncingSaved', n)));
   db.saved = Core.mergeById(saved.map(Core.slimPost), db.saved);
   db.lastSync.saved = Date.now();
+  // With nothing stored before, that read was already the whole list.
+  if (empty) db.lastSync.savedAll = db.lastSync.savedAllTry = Date.now();
   await save();
   emit();
+  // New posts are stored by now, so a failure in this second read cannot lose them.
+  const due = Date.now() - (db.lastSync.savedAll ?? 0) > DAY && !checkAllWait();
+  const recentOnly = first || empty ? 0 : await dropUnsaved(all || due);
 
   if (Date.now() - (db.lastSync.following || 0) > DAY) {
     progress('busy', t('syncingFollowing', 0, '…'));
@@ -83,6 +154,7 @@ export const sync = () => run(async () => {
     db.lastSync.following = Date.now();
     db.lastSync.followersCut = followersCut;
   }
+  onRecentOnly(recentOnly); // after the last IG read: no offer to read more when IG has just refused
   await save();
   const avatarJobs = avatarDownloads();
   const covers = await coverJobs();
@@ -100,7 +172,7 @@ export const sync = () => run(async () => {
     await save();
   }
   status(t('synced', new Date().toLocaleTimeString()));
-});
+}
 
 // IG's CDN blocks <img> on other sites, and its URLs expire. host_permissions let the extension
 // fetch them, so each avatar is downloaded once and kept as a data URL under its own storage key.
@@ -199,7 +271,8 @@ export const sortRest = () => run(async () => { await categorize(); status(t('so
 async function draft(cat: string, old: Digest | undefined, notes: string[]) {
   status(t('summarizing'));
   const posts = Core.digestPosts(cat, old, db.saved);
-  const text = await gemini(Core.summaryPrompt(cat, posts, db.settings.lang, notes, old?.text), false, db.settings.summaryModel);
+  if (!posts.length) throw new Notice(t('digestNoPosts'));
+  const text = await gemini(Core.summaryPrompt(cat, posts, db.settings.lang, notes, old && Core.renumber(old.text, old.sourceIds, posts)), false, db.settings.summaryModel);
   if (!text.trim()) throw new Error(t('digestEmpty'));
   return { text, sourceIds: posts.map(p => p.id), notes, at: Date.now(), ...(old?.picked && { picked: true }) };
 }
@@ -207,6 +280,7 @@ async function draft(cat: string, old: Digest | undefined, notes: string[]) {
 /** Editor pipeline: pull separate ideas from the posts, then merge and edit them into one note. */
 async function draftNote(cat: string, old: Digest | undefined, notes: string[]) {
   const posts = Core.digestPosts(cat, old, db.saved);
+  if (!posts.length) throw new Notice(t('digestNoPosts'));
   const claims: Core.Claim[] = [];
   const skipped: Core.Skipped[] = [];
   const extract = async (numbers: number[], retry = false) => {
@@ -229,7 +303,7 @@ async function draftNote(cat: string, old: Digest | undefined, notes: string[]) 
   ui.progress = 'busy';
   status(t('noteEditing'));
   const thin = posts.length - new Set([...claims, ...skipped].map(c => c.n)).size;
-  const prompt = Core.editPrompt(cat, safe, db.settings.lang, new Date().toISOString().slice(0, 10), notes, old?.edited ? old.text : '');
+  const prompt = Core.editPrompt(cat, safe, db.settings.lang, new Date().toISOString().slice(0, 10), notes, old?.edited ? Core.renumber(old.text, old.sourceIds, posts) : '');
   let edited: Core.EditedNote | null = null;
   for (let tries = 0; tries < 2 && !edited; tries++) {
     edited = Core.parseNote(Core.parseJson(await gemini(prompt, true, db.settings.summaryModel)), posts.length, thin);

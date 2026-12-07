@@ -25,7 +25,10 @@ export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: st
 // downloads each cover once while its URL is fresh (host_permissions allow the fetch).
 export async function coverJobs() {
   const cache = await caches.open(CACHE);
-  const have = new Set((await cache.keys()).map(r => r.url));
+  const keys = await cache.keys();
+  const have = new Set(keys.map(r => r.url));
+  const wanted = new Set(db.saved.map(p => key(p.id)));
+  await Promise.all(keys.filter(r => !wanted.has(r.url)).map(r => cache.delete(r)));
   return db.saved.filter(p => p.thumb && !have.has(key(p.id))).map(p => async () => {
     const r = await fetch(p.thumb, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (r.ok) await putCover(p.id, r);

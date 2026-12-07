@@ -150,7 +150,17 @@ export function keepCats<T extends Tagged>(fresh: T[], old: T[]): T[] {
   });
 }
 
-// ponytail: never sees un-saves; add a full-refetch button if that matters.
+/**
+ * Stored posts that IG's saved list no longer has. `read` is that list from the top. When it was cut short
+ * (`complete` false), only posts stored above the last known one read can be judged; older ones were never reached.
+ */
+export function unsavedPosts(read: Post[], stored: Post[], complete: boolean): Post[] {
+  const ids = new Set(read.map(p => p.id));
+  const at = new Map(stored.map((p, i) => [p.id, i]));
+  const end = complete ? stored.length : at.get(read.findLast(p => at.has(p.id))?.id ?? '') ?? 0;
+  return stored.slice(0, end).filter(p => !ids.has(p.id));
+}
+
 export function mergeById<T extends Tagged>(fresh: T[], old: T[]): T[] {
   const out = keepCats(fresh, old);
   const ids = new Set(out.map(x => x.id));
@@ -560,6 +570,16 @@ export function orderSources(prevIds: string[], posts: Post[]): Post[] {
   const byId = new Map(posts.map(p => [p.id, p]));
   const had = new Set(prevIds);
   return prevIds.map(id => byId.get(id)).filter((p): p is Post => !!p).concat(posts.filter(p => !had.has(p.id)));
+}
+
+/** An old digest's text with its [n] numbers moved to `posts`, the list its next version cites. Numbers of dropped posts go. */
+export function renumber(text: string, oldIds: string[], posts: Pick<Post, 'id'>[]) {
+  const at = new Map(posts.map((p, i) => [p.id, i + 1]));
+  return text.replace(/\[(\d+)\]/g, (m, n) => {
+    const id = oldIds[Number(n) - 1];
+    if (!id) return m;
+    return at.has(id) ? `[${at.get(id)}]` : '';
+  });
 }
 
 /** The posts a digest is written from: a picked digest keeps its own posts, a topic digest takes the whole topic. */

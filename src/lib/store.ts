@@ -11,8 +11,9 @@ export interface DB {
   summaries: Summaries;
   settings: Settings;
   /** followersCut: the follower list was not read to the end, so some friends may wrongly show as not following back.
-   *  noBackShown: the `following` time whose not-following-back list already popped up. */
-  lastSync: { saved?: number; following?: number; followersCut?: boolean; noBackShown?: number };
+   *  noBackShown: the `following` time whose not-following-back list already popped up.
+   *  savedAll: the last finished check of all saved posts. savedAllTry: the last page any such check read, finished or not; its cooldown counts from here. */
+  lastSync: { saved?: number; following?: number; followersCut?: boolean; noBackShown?: number; savedAll?: number; savedAllTry?: number };
   defs: Record<string, string>;
   clubHint?: boolean;
   onboarded?: boolean;
