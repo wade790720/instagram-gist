@@ -9,6 +9,7 @@ import { clearThumbs, imageJobs, moveAvatars, pool } from './thumbs';
 import { allItems, askConfirm, askText, db, DB_KEYS, DEFAULTS, emit, progress, save, status, ui, uiLang, type DB, type Settings } from './store';
 
 const DAY = 864e5;
+const HOUR = 36e5;
 const FOLLOWS_PER_CALL = 400;
 const POSTS_PER_CALL = 150;
 const FRIEND_CHECKS_PER_CALL = 40;
@@ -84,7 +85,7 @@ async function syncFollows() {
   // About 1000 followers are read. Past that, checkFollowBacks() asks about each friend, unless the rest of the list is shorter.
   progress('busy', t('syncingFollowers', 0, '…'));
   const readFollowers = (maxPages: number) =>
-    fromIg('followers', (u: Parameters<typeof Core.idOf>[0]) => ({ id: Core.idOf(u) }), [], maxPages, listProgress('syncingFollowers'));
+    fromIg('followers', (u: Parameters<typeof Core.idOf>[0] & { username: string }) => ({ id: Core.idOf(u), username: u.username }), [], maxPages, listProgress('syncingFollowers'));
   let followers: Awaited<ReturnType<typeof readFollowers>>;
   try {
     followers = await readFollowers(FOLLOWER_PAGES);
@@ -110,7 +111,7 @@ async function syncFollows() {
   const coverage = followers.cut ? 'part' : gap <= Math.max(5, followers.items.length / 100) ? 'all' : 'most';
   Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang, coverage, Date.now());
   db.following = fresh;
-  Object.assign(db.lastSync, { following: Date.now(), uid: following.uid });
+  Object.assign(db.lastSync, { following: Date.now(), uid: following.uid, follower: followers.items[0] });
   await save();
   await dropReadings('following', 'followers');
   if (following.cut) toast(t('followingPartial', n, following.total ?? '?'), { duration: 10000 });
@@ -118,14 +119,16 @@ async function syncFollows() {
 
 /** For accounts with too many followers to read: asks Instagram about friends one by one. */
 async function checkFollowBacks() {
-  const { uid } = db.lastSync;
-  const todo = uid ? Core.friendsToCheck(db.following, db.settings.lang, Date.now()) : [];
+  const { uid, follower, asked = 0 } = db.lastSync;
+  if (!uid || !follower || Date.now() - asked < HOUR) return;
+  const todo = Core.friendsToCheck(db.following, db.settings.lang, Date.now());
   if (!todo.length) return;
+  db.lastSync.asked = Date.now();
   const byId = new Map(todo.map(u => [u.id, u]));
   let n = 0;
   progress(0, t('checkingBack', 0, todo.length));
   try {
-    const ok = await followsMe([...byId.keys()], async (id, yes, answeredFor) => {
+    const ok = await followsMe(todo, follower, async (id, yes, answeredFor) => {
       if (answeredFor !== uid) {
         db.lastSync.following = 0; // read this account's lists on the next sync
         throw new Notice(t('accountChanged'), true);
@@ -138,7 +141,7 @@ async function checkFollowBacks() {
       progress(++n / todo.length, t('checkingBack', n, todo.length));
       if (n % 10 === 0) await save();
     });
-    if (!ok) void record(new Error('follow-back check: no answers'), 'action').catch(() => {});
+    if (!ok) void record(new Error('follow-back check: the follower search gave no usable answer'), 'action').catch(() => {});
   } finally {
     await save();
   }

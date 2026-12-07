@@ -13,7 +13,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 // we never see their password. Must be self-contained: chrome.scripting serializes only this
 // function's source, so no outer variables, imports or helpers.
 // One page per call, so the extension drives the loop and can report progress and stop on Cancel.
-// 'followsMe' asks about one account: `maxId` is then its id.
+// 'followsMe' searches the user's followers for one account: `maxId` is then "<id> <username>".
 async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
   const cookie = (n: string) => document.cookie.match('(?:^|; )' + n + '=([^;]*)')?.[1];
   const headers = { 'X-IG-App-ID': '936619743392459', 'X-CSRFToken': cookie('csrftoken') || '', 'X-Requested-With': 'XMLHttpRequest' };
@@ -36,7 +36,9 @@ async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
     total = kind === 'following' ? info.user?.following_count : info.user?.follower_count;
   }
   const q = maxId ? 'max_id=' + encodeURIComponent(maxId) : '';
-  const url = kind === 'followsMe' ? `/api/v1/friendships/show/${maxId}/` : kind === 'saved' ? `/api/v1/feed/saved/posts/?${q}` : `/api/v1/friendships/${uid}/${kind}/?count=50&${q}`;
+  const [id, username] = maxId.split(' ');
+  // friendships/show and show_many do not exist on the web (checked 2026-12-07); the search in the follower dialog does.
+  const url = kind === 'followsMe' ? `/api/v1/friendships/${uid}/followers/?count=12&query=${encodeURIComponent(username)}&search_surface=follow_list_page` : kind === 'saved' ? `/api/v1/feed/saved/posts/?${q}` : `/api/v1/friendships/${uid}/${kind}/?count=50&${q}`;
   // A request left hanging by a sleeping computer would otherwise never end.
   const r = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
   if (!r.ok) {
@@ -47,9 +49,9 @@ async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
   // A web page instead of data is IG turning us away (seen next to a 429 on 2026-12-07), so it must not be retried.
   if (/^\s*</.test(text)) return { error: 'limited', items: [] };
   const j = JSON.parse(text);
-  if (kind === 'followsMe') return typeof j.followed_by === 'boolean' ? { items: [], uid: String(uid), followsMe: j.followed_by } : { error: 'no answer', items: [] };
   // IG sometimes answers 200 with no list at all. Taking that as the end would store a partial list.
   if (!Array.isArray(kind === 'saved' ? j.items : j.users)) return { error: 'no list', items: [] };
+  if (kind === 'followsMe') return { items: [], uid: String(uid), followsMe: j.users.some((u: { pk?: string | number; id?: string }) => String(u.pk) === id || u.id === id) };
   const items = kind === 'saved' ? (j.items || []).map((i: { media?: unknown }) => i.media).filter(Boolean) : j.users || [];
   return { items, next: j.next_max_id ? String(j.next_max_id) : undefined, total, uid: String(uid) };
 }
@@ -198,18 +200,23 @@ export async function fromIg<R, S extends { id: string }>(kind: Kind, slim: (raw
   return { items, total: r.total, uid: r.uid, pages: r.pages, cut: !r.done || (!!r.total && r.total - items.length > Math.max(5, r.total * 0.05)) };
 }
 
+export type Person = { id: string; username: string };
+
 /**
- * Asks Instagram about each account: does it follow the logged-in user? An account it gives no answer for (deleted, say)
- * is skipped. Returns false when REFUSED_IN_A_ROW answers in a row are missing, because the question itself then fails.
+ * Looks each person up in the logged-in user's own follower list. `control` is a known follower, looked up first: when the
+ * search misses even them, an empty result means nothing, so nobody is judged and this returns false.
+ * It also returns false after REFUSED_IN_A_ROW refusals in a row.
  */
-export const followsMe = (ids: string[], onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => withIg(async get => {
+export const followsMe = (people: Person[], control: Person, onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => withIg(async get => {
+  const ask = (p: Person) => get('followsMe', `${p.id} ${p.username}`);
+  if (!(await ask(control)).followsMe) return false;
   let refused = 0;
-  for (const [i, id] of ids.entries()) {
-    if (i) await breathe(i);
-    const page = await get('followsMe', id);
+  for (const [i, p] of people.entries()) {
+    await breathe(i + 1);
+    const page = await ask(p);
     if (page.error) { if (++refused === REFUSED_IN_A_ROW) return false; continue; }
     refused = 0;
-    await onAnswer(id, page.followsMe!, page.uid!);
+    await onAnswer(p.id, page.followsMe!, page.uid!);
   }
   return true;
 });

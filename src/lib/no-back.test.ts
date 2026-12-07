@@ -20,8 +20,8 @@ vi.mock('./ig', () => ({
       cut: kind === 'followers' && followers.cut, total: kind === 'followers' ? followers.total ?? followers.read.length : undefined, pages: 40, uid: account,
     };
   },
-  followsMe: async (ids: string[], onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => {
-    for (const [i, id] of ids.entries()) {
+  followsMe: async (people: { id: string }[], _control: object, onAnswer: (id: string, yes: boolean, uid: string) => Promise<void>) => {
+    for (const [i, id] of people.map(p => p.id).entries()) {
       if (i >= limitAfter) throw new Error('limited');
       asked.push(id);
       await onAnswer(id, followsBack.has(id), account);
@@ -73,7 +73,7 @@ test('with too many followers to read, each friend is asked about, remembered, a
   const { noBackFriends, uncheckedFriends } = await import('@/core');
   const names = () => noBackFriends(db.following, 'zh').map(u => u.username);
   const start = () => { Object.assign(db, { saved: [], following: [], lastSync: {} }); asked.length = 0; };
-  const nextDay = async () => { db.lastSync.following = 1; asked.length = 0; await sync(); return [...asked].sort(); };
+  const nextDay = async () => { Object.assign(db.lastSync, { following: 1, asked: 0 }); asked.length = 0; await sync(); return [...asked].sort(); };
   follows = [1, 2, 3];
   followers = { read: [1], cut: true, total: 100_000 };
   followsBack.add('2');
@@ -86,13 +86,16 @@ test('with too many followers to read, each friend is asked about, remembered, a
   limitAfter = Infinity;
   ui.noBackOpen = false;
   await sync();
+  assert.deepEqual(asked, [], 'at most one round an hour');
+  db.lastSync.asked = 0;
+  await sync();
   assert.deepEqual([...asked].sort(), ['2', '3']);
   assert.deepEqual(names(), ['u3']);
   assert.equal(ui.noBackOpen, true);
 
   assert.deepEqual(await nextDay(), [], 'answers are remembered');
   assert.deepEqual(names(), ['u3']);
-  followers.read = [];
+  followers.read = [77];
   await nextDay();
   assert.deepEqual(names(), ['u3'], 'dropping out of the part that was read proves nothing');
 
@@ -111,7 +114,7 @@ test('with too many followers to read, each friend is asked about, remembered, a
 test('answers for another account are refused, and its lists are read next time', async () => {
   const { sync } = await import('./actions');
   const { db } = await import('./store');
-  Object.assign(db, { saved: [], lastSync: { following: Date.now(), uid: 'me' }, following: [{ id: '1', username: 'u1', name: '', private: true, verified: false, mutual: false, pic: '', cat: '好友', kind: 'person' }] });
+  Object.assign(db, { saved: [], lastSync: { following: Date.now(), uid: 'me', follower: { id: '77', username: 'u77' } }, following: [{ id: '1', username: 'u1', name: '', private: true, verified: false, mutual: false, pic: '', cat: '好友', kind: 'person' }] });
   account = 'other';
   await sync();
   account = 'me';
@@ -152,7 +155,7 @@ test('when the follower list ends a little short, missing friends are asked abou
   assert.deepEqual(noBackFriends(db.following, 'zh').map(u => u.id), ['3']);
   followers.read[0] = 9999;
   followsBack.delete('1');
-  db.lastSync.following = 1;
+  Object.assign(db.lastSync, { following: 1, asked: 0 });
   asked.length = 0;
   await sync();
   assert.deepEqual([...asked].sort(), ['1', '2'], 'someone who left the list is asked about the same day; a known no is not asked again');

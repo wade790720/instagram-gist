@@ -10,8 +10,9 @@ export interface DB {
   saved: Post[];
   summaries: Summaries;
   settings: Settings;
-  /** noBackShown: the `following` time whose not-following-back list already popped up. uid: the account `following` belongs to. */
-  lastSync: { saved?: number; following?: number; noBackShown?: number; uid?: string };
+  /** noBackShown: the `following` time whose not-following-back list already popped up. uid: the account `following` belongs to.
+   *  follower: someone known to follow it. asked: when friends were last looked up one by one. */
+  lastSync: { saved?: number; following?: number; noBackShown?: number; uid?: string; follower?: { id: string; username: string }; asked?: number };
   defs: Record<string, string>;
   clubHint?: boolean;
   onboarded?: boolean;

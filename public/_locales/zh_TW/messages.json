@@ -67,7 +67,7 @@
   "noBackButton": { "message": "沒回追（$1）" },
   "noBackTitle": { "message": "$1 位好友沒有回追你" },
   "noBackHelp": { "message": "依 $1 的資料。點名字可以打開對方的 IG。" },
-  "noBackOpen": { "message": "還有 $1 位好友沒確認，按「同步」會接著查。" },
+  "noBackOpen": { "message": "還有 $1 位好友沒確認。為了保護帳號，每小時最多查 30 位，之後按「同步」會接著查。" },
   "checkingBack": { "message": "正在逐一確認好友有沒有回追… $1 / $2" },
   "igLimited": { "message": "Instagram 暫時限制讀取，先停下來保護你的帳號。讀到的都存好了，過一小時再按「同步」會接著讀。如果一直這樣，打開 instagram.com 看看有沒有要你確認的訊息。" },
   "followingPartial": { "message": "Instagram 只給了 $1 / $2 個追蹤帳號，先用這些。下次重抓時會再試。" },

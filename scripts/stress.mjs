@@ -49,12 +49,15 @@ function handle(req, res) {
   if (req.headers.host.includes('cdninstagram')) { world.images++; res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
   if (url.pathname.endsWith('/info/') && world.infoFault) { world.refused++; return json({}, 429); }
   if (url.pathname.endsWith('/info/')) return json({ user: { following_count: world.follows, follower_count: world.followers } });
-  const who = url.pathname.match(/\/friendships\/show\/(\d+)\//)?.[1];
-  if (who) {
-    const fault = world.fault('show', world.asked.length);
+  if (url.pathname.includes('/friendships/show')) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!DOCTYPE html>'); } // as the real site does
+  const query = url.searchParams.get('query');
+  if (query) { // the follower dialog's search
+    const i = Number(query.slice(5)); // user_<i>
+    const stranger = i >= 50_000;
+    const fault = !stranger && world.fault('search', world.asked.length);
     if (fault) return json({ message: 'fault' }, fault);
-    world.asked.push(Number(who) - 1000);
-    return json({ following: true, followed_by: followsBack(Number(who) - 1000) });
+    if (!stranger) world.asked.push(i);
+    return json({ users: stranger || followsBack(i) ? [user(i)] : [] });
   }
   const kind = url.pathname.includes('/feed/saved/') ? 'saved' : url.pathname.match(/\/(following|followers)\/$/)?.[1];
   if (!kind) { res.writeHead(200, { 'Content-Type': 'text/html', 'Set-Cookie': ['ds_user_id=42; Path=/', 'csrftoken=t; Path=/'] }); return res.end('<title>fake ig</title>'); }
@@ -295,27 +298,27 @@ async function refused() {
 async function famous() {
   console.log('\n== famous: 1,000 follows, 100,000 followers ==');
   let limit = true;
-  reset({ famous: true, follows: 1000, followers: 100_000, fault: (kind, n) => (kind === 'show' && n === 60 && limit ? ((limit = false), 429) : null) });
+  reset({ famous: true, follows: 1000, followers: 100_000, fault: (kind, n) => (kind === 'search' && n === 20 && limit ? ((limit = false), 429) : null) });
   const b = await browser();
-  const noBack = () => b.evaluate(`const { following } = await chrome.storage.local.get('following'); return following.filter(u => u.cat === '好友' && !u.mutual && u.checked).map(u => u.id - 1000);`);
-  const t0 = Date.now();
-  await b.press();
-  await b.settle();
-  check(world.asked.length === 60 && (await noBack()).every(i => !followsBack(i)), 'an IG limit stops the questions, and nobody is wrongly listed', world.asked.length);
-  await b.open();
-  await b.press();
-  await b.settle();
+  const friends = extra => b.evaluate(`const { following } = await chrome.storage.local.get('following'); return following.filter(u => u.cat === '好友' ${extra}).map(u => u.id - 1000);`);
+  const noBack = () => friends('&& !u.mutual && u.checked');
+  const round = async () => { await b.open(); await b.press(); await b.settle(); };
+  const hourLater = () => b.evaluate(`const { lastSync } = await chrome.storage.local.get('lastSync'); await chrome.storage.local.set({ lastSync: { ...lastSync, asked: 0 } });`);
+  await round();
+  check(world.asked.length === 20 && (await noBack()).every(i => !followsBack(i)), 'an IG limit stops the lookups, and nobody is wrongly listed', world.asked.length);
+  await round();
+  check(world.asked.length === 20, 'another sync within the hour looks nobody up', world.asked.length - 20);
+  await hourLater();
+  await round();
+  check(world.asked.length === 50, 'an hour later, 30 more are looked up', world.asked.length - 20);
+  let rounds = 2;
+  for (let before = 0; before !== world.asked.length && rounds < 20; rounds++) { before = world.asked.length; await hourLater(); await round(); }
+  const all = await friends('');
   const list = await noBack();
-  const friends = await b.evaluate(`const { following } = await chrome.storage.local.get('following'); return following.filter(u => u.cat === '好友').map(u => u.id - 1000);`);
   const followerPages = world.reads.filter(r => r.kind === 'followers').length;
   check(followerPages === 40, 'only 40 of the 4,000 follower pages are read', followerPages);
-  check(new Set(world.asked).size === world.asked.length && world.asked.length === friends.length, 'each friend is asked about once', `${world.asked.length} questions, ${friends.length} friends, ${Math.round((Date.now() - t0) / 1000)} s`);
-  check(list.length > 0 && JSON.stringify(list.sort()) === JSON.stringify(friends.filter(i => !followsBack(i)).sort()), 'the not-following-back list is exactly right', list.length);
-  const before = world.asked.length;
-  await b.open();
-  await b.press();
-  await b.settle();
-  check(world.asked.length === before, 'the next sync asks nothing again', world.asked.length - before);
+  check(new Set(world.asked).size === world.asked.length && world.asked.length === all.length, 'each friend is looked up once', `${world.asked.length} lookups, ${all.length} friends, ${rounds - 1} rounds`);
+  check(list.length > 0 && JSON.stringify(list.sort()) === JSON.stringify(all.filter(i => !followsBack(i)).sort()), 'the not-following-back list is exactly right', list.length);
   await b.close();
 }
 

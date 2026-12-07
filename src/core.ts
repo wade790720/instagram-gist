@@ -94,8 +94,9 @@ export const noBackFriends = (users: User[], l: string) => users.filter(u => u.c
 export const uncheckedFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && !u.checked);
 
 const RECHECK_AFTER = 7 * 864e5;
-const RECHECKS_PER_RUN = 40;
-const CHECKS_PER_RUN = 300;
+const RECHECKS_PER_RUN = 10;
+/** Others report that Instagram blocks single lookups after about 40 in a row. */
+export const CHECKS_PER_RUN = 30;
 /** Who to ask Instagram about now: open questions first, then a few friends whose answer is the oldest. */
 export function friendsToCheck(users: User[], l: string, now: number) {
   // Random, so accounts Instagram never answers for cannot block the rest by always coming first.

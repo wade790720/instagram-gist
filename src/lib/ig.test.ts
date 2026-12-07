@@ -142,16 +142,23 @@ test('says when Instagram has more than was read', async () => {
   assert.equal((await go()).cut, false, 'a few deactivated accounts are normal');
 });
 
-test('follow-back questions skip an account without an answer, stop at a limit, and give up when nothing is answered', async () => {
+test('follow-back lookups skip a refusal, stop at a limit, and judge nobody when the search misses a known follower', async () => {
   const got: string[] = [];
-  const ask = (ids: string[]) => { asks.length = got.length = 0; return followsMe(ids, async (id, yes) => { got.push(id + yes); }); };
-  back = id => (id === 'gone' ? { error: 'HTTP 404', items: [] } : { items: [], uid, followsMe: id === 'a' });
+  const ask = (ids: string[]) => {
+    asks.length = got.length = 0;
+    return followsMe(ids.map(id => ({ id, username: 'u' + id })), { id: 'fan', username: 'fan' }, async (id, yes) => { got.push(id + yes); });
+  };
+  const found = (id: string, ...followers: string[]) => ({ items: [], uid, followsMe: ['fan fan', ...followers].includes(id) });
+  back = id => (id === 'gone ugone' ? { error: 'HTTP 404', items: [] } : found(id, 'a ua'));
   assert.equal(await ask(['a', 'gone', 'b']), true);
   assert.deepEqual(got, ['atrue', 'bfalse']);
-  back = id => (id === 'b' ? { error: 'limited', items: [] } : { items: [], uid, followsMe: true });
+  back = id => (id === 'b ub' ? { error: 'limited', items: [] } : found(id));
   await assert.rejects(ask(['a', 'b', 'c']));
-  assert.deepEqual(asks, ['a', 'b']);
-  back = () => ({ error: 'no answer', items: [] });
+  assert.deepEqual(asks, ['fan fan', 'a ua', 'b ub']);
+  back = id => (id === 'fan fan' ? found(id) : { error: 'HTTP 404', items: [] });
   assert.equal(await ask(['1', '2', '3', '4', '5', '6', '7']), false);
-  assert.equal(asks.length, 5);
+  assert.equal(asks.length, 6);
+  back = () => ({ items: [], uid, followsMe: false });
+  assert.equal(await ask(['a', 'b']), false);
+  assert.deepEqual([got, asks], [[], ['fan fan']]);
 });
