@@ -22,3 +22,4 @@ ts	phase	decision	why	evidence	result
 2026-12-07T00:50:59Z	verify	faults scenario failed once at SPEED=60, then passed 3 of 3	At 60x the 120 s tab timeout is 2 s; a busy computer is likely, not proven	scripts/stress.mjs faults	open
 2026-12-07T01:45:14Z	evidence	friendships/show answers 200 with a web page while the follow list works	User's second console test	chat 2026-12-07	that endpoint is not usable on the web
 2026-12-07T01:45:14Z	followback	Search the user's own follower list instead, 30 lookups an hour, with a known follower as control	Tested by others; single lookups reportedly blocked after about 40	InstagramUnfollowers issues 360 and 347	simulated run correct; real account untested
+2026-12-07T02:11:54Z	merge	Merge main (faf3812, unsaved posts) and land on local main, no push	User: 好，整合並合併	110 unit tests, all stress scenarios	unsaved check always reads from the top; cache cleanup keeps avatars

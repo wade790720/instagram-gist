@@ -72,7 +72,7 @@ function handle(req, res) {
   const size = { saved: SAVED, following: world.given ?? world.follows, followers: world.followers }[kind];
   const ids = Array.from({ length: Math.min(PAGE, size - from) }, (_, i) => from + i);
   const next = from + PAGE < size ? { next_max_id: String(from + PAGE) } : {};
-  json(kind === 'saved' ? { items: ids.map(post), ...next } : { users: ids.map(i => user(kind === 'followers' ? (world.famous ? 50_000 + i : i * 3) : i)), ...next });
+  json(kind === 'saved' ? { items: ids.filter(i => i !== world.unsaved).map(post), ...next } : { users: ids.map(i => user(kind === 'followers' ? (world.famous ? 50_000 + i : i * 3) : i)), ...next });
 }
 function ai(req, url, json) {
   if (req.method === 'OPTIONS') return json({});
@@ -126,7 +126,7 @@ async function browser() {
   const b = {
     evaluate,
     async open() {
-      for (const t of await targets()) if (t.url.startsWith(appUrl)) await send('Target.closeTarget', { targetId: t.targetId });
+      for (const t of await targets()) if (t.url.startsWith(appUrl)) await send('Target.closeTarget', { targetId: t.targetId }).catch(() => {}); // it may be closing already
       target = (await send('Target.createTarget', { url: 'about:blank' })).targetId;
       session = (await send('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
       await send('Page.enable', {}, session);
@@ -168,7 +168,7 @@ async function browser() {
 
 let failed = 0;
 const check = (ok, what, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail === '' ? '' : `  (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`); };
-const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [], infoFault: false, refused: 0, deafSearch: false }, patch);
+const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [], infoFault: false, refused: 0, deafSearch: false, unsaved: -1 }, patch);
 
 async function clean() {
   console.log(`\n== clean: ${FOLLOWS} follows, ${SAVED} saved, waits x${SPEED} faster ==`);
@@ -210,6 +210,12 @@ async function clean() {
   const seen = await b.evaluate(`const n = __long.length; setTimeout(() => { const until = performance.now() + 200; while (performance.now() < until); }); await new Promise(r => setTimeout(r, 600 * ${SPEED})); return __long.length > n;`);
   check(seen, 'the freeze detector sees a deliberate 200 ms freeze');
   check(Math.max(ui.tab, ui.search, ui.clear, ui.dialog) < 300, 'switching tab, searching and the dialog each answer within 300 ms', ui);
+  Object.assign(world, { images: 0, unsaved: 7 });
+  await b.open();
+  await b.press();
+  await b.settle();
+  const again = await b.evaluate(`const keys = (await (await caches.open('thumbs')).keys()).map(r => r.url); return { saved: (await chrome.storage.local.get('saved')).saved.length, avatars: keys.filter(k => k.includes('/avatar/')).length };`);
+  check(again.saved === SAVED - 1 && again.avatars === FOLLOWS && world.images === 0, 'the next sync drops an unsaved post and keeps every avatar', [again, world.images]);
   await b.close();
 }
 

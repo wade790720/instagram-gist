@@ -28,7 +28,11 @@ export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: st
 // ponytail: never refreshed once stored; a changed avatar stays old until "Delete all data".
 export async function imageJobs() {
   const cache = await caches.open(CACHE);
-  const have = new Set((await cache.keys()).map(r => r.url));
+  const keys = await cache.keys();
+  const covers = new Set(db.saved.map(p => key(p.id)));
+  // Covers of removed posts go. Avatars share the cache and stay.
+  await Promise.all(keys.filter(r => !covers.has(r.url) && !r.url.startsWith(avatarKey(''))).map(r => cache.delete(r)));
+  const have = new Set(keys.map(r => r.url));
   const want = new Map<string, string>();
   for (const u of db.following) if (u.pic) want.set(avatarKey(u.username), u.pic);
   for (const p of db.saved) {
