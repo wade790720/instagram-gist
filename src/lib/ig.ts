@@ -30,8 +30,9 @@ async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
   // IG gives no count for saved posts.
   let total: number | undefined;
   if (!maxId && (kind === 'following' || kind === 'followers')) {
-    const info: { user?: { following_count?: number; follower_count?: number } } =
-      await fetch(`/api/v1/users/${uid}/info/`, { headers, signal: AbortSignal.timeout(20_000) }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+    const reply = await fetch(`/api/v1/users/${uid}/info/`, { headers, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (reply?.status === 429) return { error: 'limited', items: [] };
+    const info: { user?: { following_count?: number; follower_count?: number } } = reply?.ok ? await reply.json().catch(() => ({})) : {};
     total = kind === 'following' ? info.user?.following_count : info.user?.follower_count;
   }
   const q = maxId ? 'max_id=' + encodeURIComponent(maxId) : '';
@@ -42,8 +43,10 @@ async function igPage(kind: Ask, maxId: string): Promise<IgPage> {
     const limited = r.status === 429 || /wait a few minutes|feedback_required|checkpoint_required|challenge_required|require_login/i.test(await r.text().catch(() => ''));
     return { error: limited ? 'limited' : 'HTTP ' + r.status, items: [] };
   }
-  // For a deleted account IG may answer with an HTML page; that is no answer, not a lost connection.
-  const j = kind === 'followsMe' ? await r.json().catch(() => ({})) : await r.json();
+  const text = await r.text();
+  // A web page instead of data is IG turning us away (seen next to a 429 on 2026-12-07), so it must not be retried.
+  if (/^\s*</.test(text)) return { error: 'limited', items: [] };
+  const j = JSON.parse(text);
   if (kind === 'followsMe') return typeof j.followed_by === 'boolean' ? { items: [], uid: String(uid), followsMe: j.followed_by } : { error: 'no answer', items: [] };
   // IG sometimes answers 200 with no list at all. Taking that as the end would store a partial list.
   if (!Array.isArray(kind === 'saved' ? j.items : j.users)) return { error: 'no list', items: [] };

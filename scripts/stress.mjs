@@ -1,5 +1,5 @@
 // Stress test: the built extension in a real Chromium against a fake Instagram and Gemini.
-//   npm run build && node scripts/stress.mjs [clean|faults|limits|famous|upgrade|all]     (default: all)
+//   npm run build && node scripts/stress.mjs [clean|faults|limits|refused|famous|upgrade|all]     (default: all)
 // Every host name resolves to the fake server, so no real account or quota is touched.
 // Waits run SPEED times faster than real (default 60). SPEED=1 runs in real time, about 25 minutes, with the app's tab in the background.
 // PRIVATE_EVERY=1 makes every follow private, the most AI calls one sync can need.
@@ -47,6 +47,7 @@ function handle(req, res) {
   const json = (o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
   if (req.headers.host.startsWith('generativelanguage')) return ai(req, url, json);
   if (req.headers.host.includes('cdninstagram')) { world.images++; res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
+  if (url.pathname.endsWith('/info/') && world.infoFault) { world.refused++; return json({}, 429); }
   if (url.pathname.endsWith('/info/')) return json({ user: { following_count: world.follows, follower_count: world.followers } });
   const who = url.pathname.match(/\/friendships\/show\/(\d+)\//)?.[1];
   if (who) {
@@ -62,6 +63,7 @@ function handle(req, res) {
   if (kind === 'following') world.aiAtFirstFollow ??= world.ai;
   world.reads.push({ kind, from, fault });
   if (fault === 'drop') return req.socket.destroy();
+  if (fault === 'html') { world.refused++; res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!DOCTYPE html><title>Instagram</title>'); }
   if (fault) return json({ message: 'fault' }, fault);
   const size = { saved: SAVED, following: world.given ?? world.follows, followers: world.followers }[kind];
   const ids = Array.from({ length: Math.min(PAGE, size - from) }, (_, i) => from + i);
@@ -162,7 +164,7 @@ async function browser() {
 
 let failed = 0;
 const check = (ok, what, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail === '' ? '' : `  (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`); };
-const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [] }, patch);
+const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [], infoFault: false, refused: 0 }, patch);
 
 async function clean() {
   console.log(`\n== clean: ${FOLLOWS} follows, ${SAVED} saved, waits x${SPEED} faster ==`);
@@ -273,6 +275,23 @@ async function limits() {
   await b.close();
 }
 
+async function refused() {
+  console.log('\n== refused: a web page instead of data, then 429 on the account info ==');
+  reset({ fault: (kind, from) => (kind === 'following' && from === 500 ? 'html' : null) });
+  const b = await browser();
+  const limited = toasts => toasts.some(t => t.includes('暫時限制'));
+  await b.press();
+  let toasts = await b.settle();
+  check(world.refused === 1 && limited(toasts), 'a web page instead of data stops the sync at once, without a retry', [world.refused, toasts]);
+  await b.evaluate(`await chrome.storage.local.remove('reading:following')`);
+  Object.assign(world, { fault: () => null, infoFault: true, refused: 0, reads: [] });
+  await b.open();
+  await b.press();
+  toasts = await b.settle();
+  check(world.refused === 1 && !world.reads.some(r => r.kind === 'following') && limited(toasts), 'a 429 on the account info stops before the list is asked for', [world.refused, toasts]);
+  await b.close();
+}
+
 async function famous() {
   console.log('\n== famous: 1,000 follows, 100,000 followers ==');
   let limit = true;
@@ -320,6 +339,7 @@ try {
   if (which === 'all' || which === 'clean') await clean();
   if (which === 'all' || which === 'faults') await faults();
   if (which === 'all' || which === 'limits') await limits();
+  if (which === 'all' || which === 'refused') await refused();
   if (which === 'all' || which === 'famous') await famous();
   if (which === 'all' || which === 'upgrade') await upgrade();
 } catch (e) { failed++; console.error('FAIL  crashed:', e); }

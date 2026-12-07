@@ -18,3 +18,5 @@ ts	phase	decision	why	evidence	result
 2026-12-07T00:41:32Z	followback	Ask Instagram about each friend when followers are too many to read	User chose it for 1,000 follows and 100,000 followers	scripts/stress.mjs famous	167 questions, 69 not following back, all correct (simulated)
 2026-12-07T00:41:33Z	review	Independent review: a list ending up to 5% short counted as complete	It could list people who do follow back	src/core.ts markFriends	fixed, with most of the minor findings
 2026-12-07T00:41:33Z	fix	Flaky unit test: storage.test.ts loaded the icon package inside its 5 s limit	The failure showed up again and was named	src/lib/storage.test.ts	fixed
+2026-12-07T00:50:59Z	evidence	First look at real Instagram: 429 on users/info and an HTML page instead of JSON	User's console screenshot	chat 2026-12-07	friendships/show still untested; both replies now stop sync at once
+2026-12-07T00:50:59Z	verify	faults scenario failed once at SPEED=60, then passed 3 of 3	At 60x the 120 s tab timeout is 2 s; a busy computer is likely, not proven	scripts/stress.mjs faults	open
