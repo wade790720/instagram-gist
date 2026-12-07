@@ -36,7 +36,7 @@
 
 ## 還沒解決或不確定
 
-- 2026-12-07 在真實帳號上確認：`friendships/show` 在網頁版不能用，所以改用粉絲搜尋。粉絲搜尋是[別人實測可用](https://github.com/davidarroyo1234/InstagramUnfollowers/issues/360)，還沒在自己的帳號上試過。
+- 2026-12-07 在真實帳號上確認：`friendships/show` 在網頁版不能用，所以改用粉絲搜尋。粉絲搜尋是[別人實測可用](https://github.com/davidarroyo1234/InstagramUnfollowers/issues/360)，2026-12-07 也在自己的帳號上找到兩位有回追的人。還沒試過沒回追的人，也沒試過連續查 30 次。
 - 沒有用真實的 Instagram 測過。真實帳號可能中途被要求休息，這時要分幾次同步。
 - 讀到一半時退追別人，可能漏掉幾個帳號。下次讀取會補回來，但手動設定的主題會不見。
 - 如果 Instagram 給的名單一直比它顯示的人數少 5% 以上，已退追的人會留在名單上。

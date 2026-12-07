@@ -111,7 +111,7 @@ async function syncFollows() {
   const coverage = followers.cut ? 'part' : gap <= Math.max(5, followers.items.length / 100) ? 'all' : 'most';
   Core.markFriends(fresh, new Set(followers.items.map(u => u.id)), db.settings.lang, coverage, Date.now());
   db.following = fresh;
-  Object.assign(db.lastSync, { following: Date.now(), uid: following.uid, follower: followers.items[0] });
+  Object.assign(db.lastSync, { following: Date.now(), uid: following.uid, follower: followers.items.at(-1) }); // the last one: if IG ignored the search text, it would send the first ones
   await save();
   await dropReadings('following', 'followers');
   if (following.cut) toast(t('followingPartial', n, following.total ?? '?'), { duration: 10000 });

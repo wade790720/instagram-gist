@@ -57,6 +57,7 @@ function handle(req, res) {
     const fault = !stranger && world.fault('search', world.asked.length);
     if (fault) return json({ message: 'fault' }, fault);
     if (!stranger) world.asked.push(i);
+    if (world.deafSearch) return json({ users: Array.from({ length: 12 }, (_, n) => user(50_000 + n)) });
     return json({ users: stranger || followsBack(i) ? [user(i)] : [] });
   }
   const kind = url.pathname.includes('/feed/saved/') ? 'saved' : url.pathname.match(/\/(following|followers)\/$/)?.[1];
@@ -167,7 +168,7 @@ async function browser() {
 
 let failed = 0;
 const check = (ok, what, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail === '' ? '' : `  (${typeof detail === 'string' ? detail : JSON.stringify(detail)})`}`); };
-const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [], infoFault: false, refused: 0 }, patch);
+const reset = (patch = {}) => Object.assign(world, { fault: () => null, quota: Infinity, reads: [], ai: 0, images: 0, aiAtFirstFollow: undefined, aiRefused: 0, given: undefined, followers: 900, follows: FOLLOWS, famous: false, asked: [], infoFault: false, refused: 0, deafSearch: false }, patch);
 
 async function clean() {
   console.log(`\n== clean: ${FOLLOWS} follows, ${SAVED} saved, waits x${SPEED} faster ==`);
@@ -308,6 +309,11 @@ async function famous() {
   check(world.asked.length === 20 && (await noBack()).every(i => !followsBack(i)), 'an IG limit stops the lookups, and nobody is wrongly listed', world.asked.length);
   await round();
   check(world.asked.length === 20, 'another sync within the hour looks nobody up', world.asked.length - 20);
+  world.deafSearch = true;
+  await hourLater();
+  await round();
+  check(world.asked.length === 20, 'a search that ignores its text judges nobody', world.asked.length - 20);
+  world.deafSearch = false;
   await hourLater();
   await round();
   check(world.asked.length === 50, 'an hour later, 30 more are looked up', world.asked.length - 20);
