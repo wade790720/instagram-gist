@@ -24,9 +24,9 @@ const STOPS: Record<TourName, Stop[]> = {
     { key: 'tourNoBack', target: 'following', needsSync: true },
   ],
   settings: [
-    { key: 'tourTopics', target: 'topic-row' },
-    { key: 'tourData', target: 'data' },
-    { key: 'tourSupport', target: 'support' },
+    { key: 'tourTopics', target: 'topic-row', view: () => ({ section: 'topics' }) },
+    { key: 'tourData', target: 'topic-tools' },
+    { key: 'tourSupport', target: 'support', view: () => ({ section: 'support' }) },
   ],
 };
 export const TOUR_TITLES = STOPS.main.map(s => `${s.key}Title`);

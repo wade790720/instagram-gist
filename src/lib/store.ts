@@ -24,6 +24,7 @@ export interface DB {
   fixedAdded?: boolean;
 }
 export type Tab = 'following' | 'saved' | 'digests' | 'settings';
+export type Section = 'ai' | 'topics' | 'data' | 'support';
 interface AskBase { msg: string; ok: string; title?: string }
 export type Ask =
   | (AskBase & { kind: 'confirm'; danger?: boolean; resolve: (yes: boolean) => void })
@@ -42,7 +43,7 @@ export const uiLang = (): Lang => (chrome.i18n.getUILanguage().startsWith('zh') 
 
 export const db: DB = { following: [], saved: [], summaries: {}, settings: { ...DEFAULTS, lang: 'en' }, lastSync: {}, defs: {} };
 export const ui = {
-  view: { tab: 'saved' as Tab, cat: '', q: '' },
+  view: { tab: 'saved' as Tab, cat: '', q: '', section: 'ai' as Section },
   busy: false,
   status: '',
   err: false,

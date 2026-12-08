@@ -92,10 +92,7 @@ export function ContextBar() {
   );
 }
 
-const manageTopics = () => {
-  setView({ tab: 'settings', cat: '' });
-  requestAnimationFrame(() => document.getElementById('topics')?.scrollIntoView({ block: 'start' }));
-};
+const manageTopics = () => setView({ tab: 'settings', cat: '', section: 'topics' });
 
 function PickBar() {
   const { cat, q } = ui.view;
