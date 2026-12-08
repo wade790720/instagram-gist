@@ -30,8 +30,7 @@ const SHOTS = [
       h.scrollIntoView({ block: 'start' }); document.scrollingElement.scrollBy(0, -140); await wait(400);`,
     zh: '說法哪裡不同、<br>這週先做什麼，一眼看懂。', en: 'See where advice disagrees,<br>and what to do this week.' },
   { steps: `await tab('tabFollowing');`, zh: '你追蹤的帳號，<br>也幫你分好類。', en: 'Know who you follow,<br>by topic.' },
-  { steps: `button(b => b.getAttribute('aria-label') === msg('viewPosts')).click(); await wait(600);
-      const b = button(b => (b.getAttribute('aria-label') ?? '').includes(msg('moveTo')));
+  { steps: `const b = button(b => (b.getAttribute('aria-label') ?? '').includes(msg('moveTo')));
       b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })); b.click(); await wait(600);`,
     zh: '分錯了？<br>一鍵改分類。', en: 'Wrong topic?<br>Fix it in one click.' },
 ];
