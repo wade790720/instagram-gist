@@ -106,45 +106,60 @@ function RunPanel() {
   );
 }
 
-function TidyDialog() {
-  const plan = ui.tidy;
+/** Every row starts ticked, again for each new plan. */
+function useTicked(plan: unknown) {
   const [skip, setSkip] = useState<Set<string>>(new Set());
   useEffect(() => setSkip(new Set()), [plan]);
-  const counts = Object.fromEntries(groupCounts(allItems()));
-  const close = () => { ui.tidy = null; emit(); };
-  const merges = plan?.merges.filter(([from]) => !skip.has(from)) ?? [];
-  const gone = new Set(merges.map(([from]) => from));
-  const toggle = (from: string) => setSkip(s => { const n = new Set(s); if (!n.delete(from)) n.add(from); return n; });
+  return {
+    ticked: (id: string) => !skip.has(id),
+    toggle: (id: string) => setSkip(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; }),
+  };
+}
 
+function PlanDialog({ open, title, help, onClose, action, children }: { open: boolean; title: string; help: string; onClose: () => void; action: React.ReactNode; children: React.ReactNode }) {
   return (
-    <AlertDialog open={!!plan} onOpenChange={o => { if (!o) close(); }}>
+    <AlertDialog open={open} onOpenChange={o => { if (!o) onClose(); }}>
       <AlertDialogContent className="flex max-h-[85dvh] flex-col">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-base font-semibold">{t('tidy')}</AlertDialogTitle>
-          <AlertDialogDescription>{plan?.merges.length ? t('tidyMergeHint') : t('tidyNoMerge')}</AlertDialogDescription>
+          <AlertDialogTitle className="text-base font-semibold">{title}</AlertDialogTitle>
+          <AlertDialogDescription>{help}</AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="scroll-fade -mx-6 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-6">
-        {plan?.merges.map(([from, to]) => (
-          <label key={from} className="flex flex-wrap items-center gap-2">
-            <input type="checkbox" className="size-4 accent-primary" checked={!skip.has(from)} onChange={() => toggle(from)} />
-            <TopicDot cat={from} /><span>{from}</span><span className="text-xs text-muted-foreground tabular-nums">{counts[from]}</span>
-            <ArrowRight className="size-4 text-muted-foreground" />
-            <TopicDot cat={to} /><span>{to}</span><span className="text-xs text-muted-foreground tabular-nums">{counts[to]}</span>
-          </label>
-        ))}
-        <div className="flex flex-col gap-1 border-t pt-3">
-          <span className="text-xs text-muted-foreground">{t('tidyDefs')}</span>
-          {Object.entries(plan?.defs ?? {}).filter(([c]) => !gone.has(c)).map(([c, d]) => (
-            <p key={c}><span className="font-medium">{c}</span><span className="text-muted-foreground"> · {d}</span></p>
-          ))}
-        </div>
-        </div>
+        <div className="scroll-fade -mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-6">{children}</div>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={close}>{t('cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={() => plan && applyTidy(merges, plan.defs)}>{t('tidyApply')}</AlertDialogAction>
+          <AlertDialogCancel onClick={onClose}>{t('cancel')}</AlertDialogCancel>
+          {action}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+function TidyDialog() {
+  const plan = ui.tidy;
+  const { ticked, toggle } = useTicked(plan);
+  const counts = Object.fromEntries(groupCounts(allItems()));
+  const merges = plan?.merges.filter(([from]) => ticked(from)) ?? [];
+  const gone = new Set(merges.map(([from]) => from));
+
+  return (
+    <PlanDialog open={!!plan} title={t('tidy')} help={plan?.merges.length ? t('tidyMergeHint') : t('tidyNoMerge')}
+      onClose={() => { ui.tidy = null; emit(); }}
+      action={<AlertDialogAction onClick={() => plan && applyTidy(merges, plan.defs)}>{t('tidyApply')}</AlertDialogAction>}>
+      {plan?.merges.map(([from, to]) => (
+        <label key={from} className="flex flex-wrap items-center gap-2">
+          <input type="checkbox" className="size-4 accent-primary" checked={ticked(from)} onChange={() => toggle(from)} />
+          <TopicDot cat={from} /><span>{from}</span><span className="text-xs text-muted-foreground tabular-nums">{counts[from]}</span>
+          <ArrowRight className="size-4 text-muted-foreground" />
+          <TopicDot cat={to} /><span>{to}</span><span className="text-xs text-muted-foreground tabular-nums">{counts[to]}</span>
+        </label>
+      ))}
+      <div className="flex flex-col gap-1 border-t pt-3">
+        <span className="text-xs text-muted-foreground">{t('tidyDefs')}</span>
+        {Object.entries(plan?.defs ?? {}).filter(([c]) => !gone.has(c)).map(([c, d]) => (
+          <p key={c}><span className="font-medium">{c}</span><span className="text-muted-foreground"> · {d}</span></p>
+        ))}
+      </div>
+    </PlanDialog>
   );
 }
 
@@ -152,37 +167,24 @@ const examples = (g: Split) => [...new Set(g.items.map(x => `@${isUser(x) ? x.us
 
 function SplitDialog() {
   const groups = ui.split;
-  const [skip, setSkip] = useState<Set<string>>(new Set());
-  useEffect(() => setSkip(new Set()), [groups]);
-  const close = () => { ui.split = null; emit(); };
-  const picked = groups?.filter(g => !skip.has(g.name)) ?? [];
-  const toggle = (name: string) => setSkip(s => { const n = new Set(s); if (!n.delete(name)) n.add(name); return n; });
+  const { ticked, toggle } = useTicked(groups);
+  const picked = groups?.filter(g => ticked(g.name)) ?? [];
 
   return (
-    <AlertDialog open={!!groups} onOpenChange={o => { if (!o) close(); }}>
-      <AlertDialogContent className="flex max-h-[85dvh] flex-col">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-base font-semibold">{t('split')}</AlertDialogTitle>
-          <AlertDialogDescription>{t('splitHint')}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <div className="scroll-fade -mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-6">
-          {groups?.map(g => (
-            <label key={g.name} className="flex items-start gap-3">
-              <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={!skip.has(g.name)} onChange={() => toggle(g.name)} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 font-medium"><TopicDot cat={g.name} />{g.name}<span className="text-xs font-normal text-muted-foreground tabular-nums">{g.items.length}</span></span>
-                {g.def && <span className="block">{g.def}</span>}
-                <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{t('splitFrom', groupCounts(g.items).slice(0, 3).map(([c, n]) => `${c} ${n}`).join(t('listComma')), examples(g))}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={close}>{t('cancel')}</AlertDialogCancel>
-          <AlertDialogAction disabled={!picked.length} onClick={() => applySplit(picked)}>{t('splitApply', picked.length)}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <PlanDialog open={!!groups} title={t('split')} help={t('splitHint')}
+      onClose={() => { ui.split = null; emit(); }}
+      action={<AlertDialogAction disabled={!picked.length} onClick={() => applySplit(picked)}>{t('splitApply', picked.length)}</AlertDialogAction>}>
+      {groups?.map(g => (
+        <label key={g.name} className="flex items-start gap-3">
+          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={ticked(g.name)} onChange={() => toggle(g.name)} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2 font-medium"><TopicDot cat={g.name} />{g.name}<span className="text-xs font-normal text-muted-foreground tabular-nums">{g.items.length}</span></span>
+            {g.def && <span className="block">{g.def}</span>}
+            <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{t('splitFrom', groupCounts(g.items).slice(0, 3).map(([c, n]) => `${c} ${n}`).join(t('listComma')), examples(g))}</span>
+          </span>
+        </label>
+      ))}
+    </PlanDialog>
   );
 }
 

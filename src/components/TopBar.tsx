@@ -197,7 +197,7 @@ function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
           </div>
           <div className="-mx-1 mb-1 border-t" />
           <div className="scroll-fade flex max-h-[min(60vh,420px)] flex-col overflow-y-auto overscroll-contain">
-            {shown.map(([c, n]) => <TopicOption key={c} cat={c} label={c} n={n} active={cat === c} onPick={() => pick(c)} />)}
+            {shown.map(([c, n]) => <TopicOption key={c} cat={c} n={n} active={cat === c} onPick={() => pick(c)} />)}
             {!shown.length && <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">{t('noTopicMatch')}</p>}
           </div>
         </PopoverPrimitive.Content>
@@ -206,12 +206,12 @@ function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
   );
 }
 
-function TopicOption({ cat, label, n, active, onPick }: { cat?: string; label: string; n: number; active: boolean; onPick: () => void }) {
+function TopicOption({ cat, n, active, onPick }: { cat: string; n: number; active: boolean; onPick: () => void }) {
   return (
     <button onClick={onPick} aria-current={active || undefined}
       className={cn('flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-2.5 text-left text-sm transition-colors duration-[120ms] hover:bg-row-hover focus-visible:bg-row-hover', active && 'font-medium')}>
-      {cat ? <TopicDot cat={cat} /> : <span className="size-2" />}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <TopicDot cat={cat} />
+      <span className="min-w-0 flex-1 truncate">{cat}</span>
       <span className="text-xs tabular-nums text-muted-foreground">{n}</span>
       <Check className={cn('size-4 shrink-0', !active && 'invisible')} />
     </button>

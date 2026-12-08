@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowsRotateRight, CircleCheckFill, HeartCrack, HeartFill } from '@gravity-ui/icons';
 import * as Core from '@/core';
-import type { Post, User } from '@/core';
+import type { User } from '@/core';
 import { hideClubHint, sync } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { allItems, db, followersKnown, setView, ui } from '@/lib/store';
@@ -12,41 +12,56 @@ import { Empty, TopicDigests } from './Digests';
 import { Avatar, TopicPicker, useProgressive } from './ItemParts';
 import { SavedGrid } from './SavedGrid';
 
-export function ListView({ tab }: { tab: 'following' | 'saved' }) {
+const inView = <T extends Core.Item>(items: T[]) => {
   const { cat, q } = ui.view;
-  const [onlyNoBack, setOnlyNoBack] = useState(false);
-  const items = db[tab];
-  if (!items.length) return (
+  return items.filter(x => (!cat || x.cat === cat) && (!q || Core.matches(x, q)));
+};
+const topicChoices = () => [...new Set([...Core.groupCounts(allItems()).map(([c]) => c), ...Object.keys(db.defs)])];
+
+export function ListView({ tab }: { tab: 'following' | 'saved' }) {
+  if (!db[tab].length) return (
     <Empty text={t('empty')}>
       <Button onClick={sync} aria-disabled={ui.busy}><ArrowsRotateRight />{t('sync')}</Button>
     </Empty>
   );
-  const shown = (items as (User | Post)[]).filter(x => (!cat || x.cat === cat) && (!q || Core.matches(x, q)));
-  const cats = [...new Set([...Core.groupCounts(allItems()).map(([c]) => c), ...Object.keys(db.defs)])];
-  if (!shown.length && q) return (
-    <Empty text={t('noMatch', q)}>
-      <Button variant="outline" onClick={() => setView({ q: '' })}>{t('clearSearch')}</Button>
-    </Empty>
-  );
+  return tab === 'saved' ? <SavedList /> : <FollowingList />;
+}
 
-  const club = db.clubHint && !db.tourDue && <ClubLink className="tile mx-8 mt-2 rounded-xl px-4 py-3 max-md:mx-4" onClose={hideClubHint} />;
+const NoMatch = () => (
+  <Empty text={t('noMatch', ui.view.q)}>
+    <Button variant="outline" onClick={() => setView({ q: '' })}>{t('clearSearch')}</Button>
+  </Empty>
+);
 
-  if (tab === 'saved') return (
-    <>
-      {club}
-      {cat && <div data-tour="digest" className="mx-8 mt-2 max-md:mx-4"><TopicDigests cat={cat} /></div>}
-      <SavedGrid posts={shown as Post[]} cats={cats} />
-    </>
-  );
-  const friends = tab === 'following' && followersKnown() && cat === Core.friendsLabel(db.settings.lang);
-  const noBack = Core.noBackFriends(shown as User[], db.settings.lang);
-  const open = Core.uncheckedFriends(shown as User[], db.settings.lang).length;
+const ClubHint = () => db.clubHint && !db.tourDue && <ClubLink className="tile mx-8 mt-2 rounded-xl px-4 py-3 max-md:mx-4" onClose={hideClubHint} />;
+
+function SavedList() {
+  const { cat, q } = ui.view;
+  const posts = inView(db.saved);
+  if (!posts.length && q) return <NoMatch />;
   return (
     <>
-      {club}
-      {friends && (
+      <ClubHint />
+      {cat && <div data-tour="digest" className="mx-8 mt-2 max-md:mx-4"><TopicDigests cat={cat} /></div>}
+      <SavedGrid posts={posts} cats={topicChoices()} />
+    </>
+  );
+}
+
+function FollowingList() {
+  const { cat, q } = ui.view;
+  const [onlyNoBack, setOnlyNoBack] = useState(false);
+  const users = inView(db.following);
+  if (!users.length && q) return <NoMatch />;
+  const friendsLabel = Core.friendsLabel(db.settings.lang);
+  const noBack = Core.noBackFriends(users, db.settings.lang);
+  const open = Core.uncheckedFriends(users, db.settings.lang).length;
+  return (
+    <>
+      <ClubHint />
+      {followersKnown() && cat === friendsLabel && (
         <div className="mx-8 mt-2 flex flex-wrap items-center gap-3 text-sm text-text-secondary max-md:mx-4">
-          <span className="min-w-0 flex-1">{t('friendsNoBack', shown.length, noBack.length, when(db.lastSync.following))}{open > 0 && ` ${t('noBackOpen', open)}`}</span>
+          <span className="min-w-0 flex-1">{t('friendsNoBack', users.length, noBack.length, when(db.lastSync.following))}{open > 0 && ` ${t('noBackOpen', open)}`}</span>
           {noBack.length > 0 && (
             <button type="button" aria-pressed={onlyNoBack} onClick={() => setOnlyNoBack(!onlyNoBack)}
               className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] border ps-3 pe-3.5 text-sm font-medium transition-[background-color,color,scale] duration-[120ms] ease-[var(--ease-ui)] active:scale-[.98]',
@@ -58,7 +73,7 @@ export function ListView({ tab }: { tab: 'following' | 'saved' }) {
           )}
         </div>
       )}
-      <UserGrid users={onlyNoBack ? noBack : (shown as User[])} cats={cats} compact={db.settings.followView === 'compact'} friendsLabel={Core.friendsLabel(db.settings.lang)} />
+      <UserGrid users={onlyNoBack ? noBack : users} cats={topicChoices()} compact={db.settings.followView === 'compact'} friendsLabel={friendsLabel} />
     </>
   );
 }

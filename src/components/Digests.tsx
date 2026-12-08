@@ -197,8 +197,8 @@ export function DigestsView() {
   );
 }
 
-export const Empty = ({ text, children, className }: { text: string; children?: React.ReactNode; className?: string }) => (
-  <div className={cn('flex h-full min-h-60 flex-col items-center justify-center gap-4 p-8 text-center text-muted-foreground', className)}>
+export const Empty = ({ text, children }: { text: string; children?: React.ReactNode }) => (
+  <div className="flex h-full min-h-60 flex-col items-center justify-center gap-4 p-8 text-center text-muted-foreground">
     <p className="max-w-sm">{text}</p>
     {children}
   </div>
