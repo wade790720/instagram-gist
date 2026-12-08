@@ -192,7 +192,8 @@ async function clean() {
     const input = document.querySelector('input[type=search]');
     const type = v => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, v); input.dispatchEvent(new Event('input', { bubbles: true })); };
     const search = await time(() => type('user_74')); const clear = await time(() => type(''));
-    const noBack = [...document.querySelectorAll('main button')].find(x => x.textContent.startsWith('沒回追'));
+    document.querySelector('[aria-label="' + chrome.i18n.getMessage('moreActions') + '"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })); await frame(); await frame();
+    const noBack = [...document.querySelectorAll('[role=menuitem]')].find(x => x.textContent.startsWith('沒回追'));
     const dialog = noBack ? await time(() => noBack.click()) : -1;
     const rows = () => document.querySelectorAll('[data-slot=alert-dialog-content] li').length;
     const before = rows(); const box = document.querySelector('[data-slot=alert-dialog-content] [data-scroller]');
