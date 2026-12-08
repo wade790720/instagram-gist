@@ -60,7 +60,8 @@ export function useProgressive(total: number, step: number) {
     const el = ref.current;
     if (!el) return;
     // Re-created after each growth: a sentinel that is still in range fires again at once.
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setN(v => v + step); },
+    // One call can carry several entries, such as "out of range" and then "in range" after a quick scroll.
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setN(v => v + step); },
       { root: el.closest('[data-scroller]'), rootMargin: '0px 0px 800px 0px' });
     io.observe(el);
     return () => io.disconnect();
