@@ -408,12 +408,14 @@ async function draftNote(cat: string, old: Digest | undefined, notes: string[]) 
   return { text: Core.noteToText(edited), edited, sourceIds: posts.map(p => p.id), notes, at: Date.now(), ...(old?.picked && { picked: true }) };
 }
 
+const showDigest = (cat: string, d: Digest) => { ui.view.digest = cat + '#' + d.id; ui.opened.add(ui.view.digest); };
+
 export const editDigest = (cat: string, i: number) => run(async () => {
   const list = db.summaries[cat];
   const seed = list[i].picked ? { id: '', text: '', sourceIds: list[i].sourceIds, picked: true } : undefined;
   const next: Digest = { ...(await draftNote(cat, seed, list[i].notes || [])), id: Date.now().toString(36), title: t('noteTitle') };
   list.push(next);
-  ui.opened.add(cat + '#' + next.id);
+  showDigest(cat, next);
   await save();
   status('');
 });
@@ -423,7 +425,7 @@ export const digestPicked = (ids: string[]) => run(async () => {
   const seed = { id: '', text: '', sourceIds: ids, picked: true };
   const next: Digest = { ...(await draftNote(cat, seed, [])), id: Date.now().toString(36), title: t('pickedTitle', ids.length) };
   (db.summaries[cat] ||= []).push(next);
-  ui.opened.add(cat + '#' + next.id);
+  showDigest(cat, next);
   ui.picked = null;
   if (!ui.view.cat) ui.view.tab = 'digests';
   await save();
@@ -452,7 +454,7 @@ export const branchDigest = (cat: string, i: number, note: string) => run(async 
   const list = db.summaries[cat];
   const next: Digest = { ...(await (list[i].edited ? draftNote : draft)(cat, list[i], [note.trim()])), id: Date.now().toString(36), title: note.trim() };
   list.push(next);
-  ui.opened.add(cat + '#' + next.id);
+  showDigest(cat, next);
   await save();
   status('');
 });

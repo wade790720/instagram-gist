@@ -92,6 +92,7 @@
   "syncUnfinished": { "message": "Follow list read up to $1 / $2. Press Sync to continue." },
   "otherAccount": { "message": "You're logged in to a different Instagram account than the one saved here, so nothing was synced. Switch back, or press Delete all data in Settings to use this account." },
   "topics": { "message": "Topics" },
+  "sourcePosts": { "message": "Source posts" },
   "sources": { "message": "Sources: $1" },
   "sectionData": { "message": "Data" },
   "noDigestYet": { "message": "This topic has no digest yet." },

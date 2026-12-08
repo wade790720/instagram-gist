@@ -92,6 +92,7 @@
   "syncUnfinished": { "message": "追蹤名單讀到 $1 / $2，按「同步」會接著讀。" },
   "otherAccount": { "message": "目前登入的 Instagram 帳號和這裡的資料不是同一個，所以沒有同步，資料沒有變動。請換回原本的帳號；要改用這個帳號，先到設定按「刪除所有資料」。" },
   "topics": { "message": "分類" },
+  "sourcePosts": { "message": "來源貼文" },
   "sources": { "message": "$1 則來源" },
   "sectionData": { "message": "資料" },
   "noDigestYet": { "message": "這個分類還沒有摘要。" },

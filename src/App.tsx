@@ -26,7 +26,7 @@ export function App() {
   const scroller = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(false);
   const covers = onCovers();
-  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [tab, ui.view.cat, ui.view.section, covers]);
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [tab, ui.view.cat, ui.view.section, tab === 'digests' && ui.view.digest, covers]);
   useEffect(() => { void refreshModels(); }, [db.settings.apiKey]);
 
   return (

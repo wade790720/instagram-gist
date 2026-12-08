@@ -43,7 +43,7 @@ export const uiLang = (): Lang => (chrome.i18n.getUILanguage().startsWith('zh') 
 
 export const db: DB = { following: [], saved: [], summaries: {}, settings: { ...DEFAULTS, lang: 'en' }, lastSync: {}, defs: {} };
 export const ui = {
-  view: { tab: 'saved' as Tab, cat: '', q: '', section: 'ai' as Section },
+  view: { tab: 'saved' as Tab, cat: '', q: '', section: 'ai' as Section, digest: '' },
   busy: false,
   status: '',
   err: false,

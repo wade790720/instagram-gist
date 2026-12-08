@@ -57,10 +57,12 @@ const summaries = english ? {
     thin: 2,
   } }],
 };
+const [list, note] = Object.values(summaries)[0];
+const manySummaries = { 行銷: [note, list], 設計: [note], 旅遊: [list], 美食: [note] };
 const avatars = Object.fromEntries([...names].map((n, i) => [n, `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="oklch(0.72 0.12 ${(i * 47) % 360})"/><text x="20" y="26" font-size="16" text-anchor="middle" fill="white" font-family="sans-serif">${n[0].toUpperCase()}</text></svg>`)}`]));
 let store: Record<string, unknown> = {
-  following, saved, summaries, avatars,
+  following, saved, summaries: many ? manySummaries : summaries, avatars,
   settings: { apiKey: 'dev', lang: english ? 'en' : 'zh' },
   lastSync: { saved: Date.now() - 36e5, following: Date.now() - 864e5 },
 };
