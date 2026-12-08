@@ -23,16 +23,16 @@ const HELPERS = `
   const openNote = async () => { const b = button(b => b.textContent.includes(msg('noteTitle'))); b.click(); await wait(600); };
 `;
 const SHOTS = [
-  { steps: '', zh: '收藏的貼文，<br>自動分好類。', en: 'Sort your saved posts<br>into topics, automatically.' },
-  { steps: `await tab('tabBookmarks'); await openNote();`, zh: '每個主題，<br>整理成一份筆記。', en: 'Turn each topic<br>into a one-page note.' },
+  { steps: '', zh: '收藏的貼文<br>自動分好類', en: 'Sort your saved posts<br>into topics, automatically.' },
+  { steps: `await tab('tabBookmarks'); await openNote();`, zh: '每個主題<br>整理成一份筆記', en: 'Turn each topic<br>into a one-page note.' },
   { steps: `await tab('tabBookmarks'); await openNote();
       const h = [...document.querySelectorAll('*')].find(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === msg('noteTensions')));
       h.style.scrollMarginTop = '40px'; h.scrollIntoView({ block: 'start' }); await wait(400);`,
-    zh: '說法哪裡不同、<br>這週先做什麼，一眼看懂。', en: 'See where advice disagrees,<br>and what to do this week.' },
-  { steps: `await tab('tabFollowing');`, zh: '你追蹤的帳號，<br>也幫你分好類。', en: 'Know who you follow,<br>by topic.' },
+    zh: '不同說法一次比較<br>這週先做什麼也列好', en: 'See where advice disagrees,<br>and what to do this week.' },
+  { steps: `await tab('tabFollowing');`, zh: '你追蹤的帳號<br>也幫你分好類', en: 'Know who you follow,<br>by topic.' },
   { steps: `const b = button(b => (b.getAttribute('aria-label') ?? '').includes(msg('moveTo')));
       b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })); b.click(); await wait(600);`,
-    zh: '分錯了？<br>一鍵改分類。', en: 'Wrong topic?<br>Fix it in one click.' },
+    zh: '分錯了也能<br>一鍵改分類', en: 'Wrong topic?<br>Fix it in one click.' },
 ];
 
 async function until(probe, what) {
