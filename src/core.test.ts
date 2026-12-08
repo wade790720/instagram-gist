@@ -144,12 +144,12 @@ assert.equal(C.newSources({ sourceIds: ['1', '2'] }, some([{ id: '1' }, { id: '2
 });
 
 test("categorizePrompt uses a fixed list and numbers the items", () => {
-const p = C.categorizePrompt(some([{ username: 'kai', name: 'Kai 剪髮' }, post]), ['美髮'], 'zh');
-assert.match(p, /from this list: 美髮\n/);
+const p = C.categorizePrompt(some([{ username: 'kai', name: 'Kai 剪髮' }, post]), ['手沖'], 'zh');
+assert.match(p, /from this list: 手沖\n/);
 assert.match(p, /exactly 2 Chinese characters/);
 const first = C.categorizePrompt([post], [], 'zh');
-assert.match(first, /from this list: 行銷, 商業, .*, 運動, 其他\n/);
-assert.equal(first.match(/from this list: (.*)\n/)![1].split(', ').length, 15);
+assert.match(first, /\n  行銷: .*\n  商業: [^]*\n  美髮: 剪髮、染燙和髮型設計\n[^]*\n  其他\n/);
+assert.equal(first.match(/^  \S+/gm)!.length, 26);
 assert.doesNotMatch(first, /Keep the total/);
 assert.match(p, /\n1\. @kai Kai 剪髮\n2\. @hairbykai: /);
 });
@@ -195,7 +195,8 @@ assert.deepEqual(Object.keys(smallSums), ['玩具', '娛樂']);
 test("categorizePrompt lists definitions one per line", () => {
 const defined = C.categorizePrompt([post], ['心靈', '成長'], 'zh', { 心靈: '情緒、療癒' });
 assert.match(defined, /\n  心靈: 情緒、療癒\n  成長\n/);
-assert.match(C.categorizePrompt([post], ['心靈', '成長'], 'zh', { 其他: 'x' }), /from this list: 心靈, 成長\n/);
+assert.match(C.categorizePrompt([post], ['手沖', '成長'], 'zh', { 其他: 'x' }), /from this list: 手沖, 成長\n/);
+assert.match(C.categorizePrompt([post], ['寵物', '成長'], 'zh', { 寵物: '' }), /\n  寵物: 毛孩日常、照顧和可愛動物\n  成長\n/);
 });
 
 test("parseTidy keeps only usable merges and definitions", () => {

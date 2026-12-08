@@ -226,6 +226,7 @@ async function syncSteps(all: boolean, onRecentOnly: (n: number) => void) {
 
 export async function categorize(mergeSmall = true, topics: string[] = []) {
   const first = !allItems().some(x => x.cat);
+  const unsorted = !allItems().some(x => x.cat && x.cat !== Core.friendsLabel(db.settings.lang));
   const candidates = Core.friendCandidates(db.following);
   for (let i = 0; i < candidates.length; i += FRIEND_CHECKS_PER_CALL) {
     checkCancel();
@@ -237,7 +238,7 @@ export async function categorize(mergeSmall = true, topics: string[] = []) {
   }
   for (const [list, size] of [[db.following, FOLLOWS_PER_CALL], [db.saved, POSTS_PER_CALL]] as [Item[], number][]) {
     const todo = list.filter(x => !x.cat);
-    const starters = list === db.following && !topics.length && followsUnsorted();
+    const starters = !topics.length && (unsorted || (list === db.following && followsUnsorted()));
     for (let i = 0; i < todo.length; i += size) {
       checkCancel();
       progress(i / todo.length, t('categorizing', i, todo.length));
@@ -273,6 +274,50 @@ export const tidyTopics = () => run(async () => {
   ui.tidy = plan;
   status('');
 });
+
+export const splitTopics = () => run(async () => {
+  const { lang, model, summaryModel } = db.settings;
+  const items = allItems();
+  const used = new Set(items.map(x => x.cat));
+  const own = Object.keys(db.defs).filter(c => !used.has(c) && c !== Core.friendsLabel(lang));
+  const big = Core.bigTopics(items, lang).length > 0;
+  if (!big && !own.length) throw new Notice(t('splitNone'));
+  status(t('splitReading'));
+  const topics = {
+    ...(big && Core.parseSplit(Core.parseJson(await gemini(Core.splitPrompt(items, lang), true, summaryModel)), items, lang)),
+    ...Object.fromEntries(own.map(c => [c, db.defs[c]])),
+  };
+  if (!Object.keys(topics).length) throw new Notice(t('splitNone'));
+  const picks = new Map<Item, unknown>();
+  const lists: [Item[], number][] = [[db.following, FOLLOWS_PER_CALL], [db.saved, POSTS_PER_CALL]];
+  const total = items.filter(x => Core.canMove(x, lang)).length;
+  for (const [list, size] of lists) {
+    const todo = list.filter(x => Core.canMove(x, lang));
+    for (let i = 0; i < todo.length; i += size) {
+      checkCancel();
+      progress(picks.size / total, t('splitting', picks.size, total));
+      const batch = todo.slice(i, i + size);
+      const answer = Core.parseJson(await gemini(Core.splitSortPrompt(batch, topics), true, model));
+      batch.forEach((x, k) => picks.set(x, answer[String(k + 1)]));
+    }
+  }
+  checkCancel();
+  const groups = Core.splitGroups(topics, picks, own);
+  if (!groups.length) throw new Notice(t('splitNone'));
+  ui.split = groups;
+  status('');
+});
+
+export async function applySplit(groups: Core.Split[]) {
+  ui.split = null;
+  let n = 0;
+  for (const g of groups) {
+    db.defs[g.name] = g.def;
+    for (const x of g.items) if (Core.canMove(x, db.settings.lang)) { x.cat = g.name; n++; }
+  }
+  await save();
+  status(t('splitDone', groups.length, n));
+}
 
 export async function startTour() {
   db.tourDue = 'steps';
@@ -476,6 +521,7 @@ export async function moveItem(x: Item, cat: string | null) {
 
 export async function saveSettings(s: typeof db.settings) {
   const [from, to] = [db.settings.lang, s.lang].map(Core.friendsLabel);
+  const [fixed, translated] = [db.settings.lang, s.lang].map(Core.fixedTopics);
   Object.assign(db.settings, {
     apiKey: s.apiKey.trim(), model: s.model.trim() || DEFAULTS.model,
     summaryModel: s.summaryModel.trim() || DEFAULTS.summaryModel, lang: s.lang,
@@ -483,6 +529,14 @@ export async function saveSettings(s: typeof db.settings) {
   if (from !== to) {
     Core.renameCat(allItems(), db.summaries, from, to);
     if (ui.view.cat === from) ui.view.cat = to;
+    fixed.forEach(([c, def], i) => {
+      if (!(c in db.defs)) return;
+      const [name, text] = translated[i];
+      db.defs[name] ??= db.defs[c] === def ? text : db.defs[c];
+      delete db.defs[c];
+      Core.renameCat(allItems(), db.summaries, c, name);
+      if (ui.view.cat === c) ui.view.cat = name;
+    });
   }
   await save();
   toast(t('saved'));
@@ -517,7 +571,7 @@ export const resortAll = async () => {
 
 export async function clearAll() {
   if (ui.busy || !(await askConfirm({ msg: t('confirmClear'), ok: t('clearData'), danger: true })) || ui.busy) return;
-  Object.assign(db, { following: [] as User[], saved: [] as Post[], summaries: {}, lastSync: {}, defs: {} });
+  Object.assign(db, { following: [] as User[], saved: [] as Post[], summaries: {}, lastSync: {}, defs: Object.fromEntries(Core.fixedTopics(db.settings.lang)) });
   await dropReadings();
   await chrome.storage.local.remove(['avatars']);
   await clearThumbs();
@@ -556,7 +610,8 @@ export function upgrade(s: Stored, lang: Lang): DB {
   return {
     ...s, settings, following, saved, lastSync,
     summaries: Core.normalizeSummaries(s.summaries),
-    defs: s.defs ?? {},
+    defs: { ...(!s.fixedAdded && Object.fromEntries(Core.fixedTopics(settings.lang))), ...s.defs },
+    fixedAdded: true,
     onboarded: s.onboarded || [...following, ...saved].some(x => x.cat),
   };
 }

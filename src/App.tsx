@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp } from '@gravity-ui/icons';
-import { groupCounts, noBackFriends, uncheckedFriends, type User } from '@/core';
-import { applyTidy, cancelRun } from '@/lib/actions';
+import { groupCounts, isUser, noBackFriends, uncheckedFriends, type Split, type User } from '@/core';
+import { applySplit, applyTidy, cancelRun } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { refreshModels } from '@/lib/gemini';
 import { allItems, db, emit, ui, useStore } from '@/lib/store';
@@ -53,6 +53,7 @@ export function App() {
       {tour && <Tour key={tour} name={tour} />}
       <AskDialog />
       <TidyDialog />
+      <SplitDialog />
       <NoBackDialog />
     </TooltipProvider>
   );
@@ -141,6 +142,44 @@ function TidyDialog() {
         <AlertDialogFooter>
           <AlertDialogCancel onClick={close}>{t('cancel')}</AlertDialogCancel>
           <AlertDialogAction onClick={() => plan && applyTidy(merges, plan.defs)}>{t('tidyApply')}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+const examples = (g: Split) => [...new Set(g.items.map(x => `@${isUser(x) ? x.username : x.user}`))].slice(0, 3).join(t('listComma'));
+
+function SplitDialog() {
+  const groups = ui.split;
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  useEffect(() => setSkip(new Set()), [groups]);
+  const close = () => { ui.split = null; emit(); };
+  const picked = groups?.filter(g => !skip.has(g.name)) ?? [];
+  const toggle = (name: string) => setSkip(s => { const n = new Set(s); if (!n.delete(name)) n.add(name); return n; });
+
+  return (
+    <AlertDialog open={!!groups} onOpenChange={o => { if (!o) close(); }}>
+      <AlertDialogContent className="flex max-h-[85dvh] flex-col">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-base font-semibold">{t('split')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('splitHint')}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="scroll-fade -mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-6">
+          {groups?.map(g => (
+            <label key={g.name} className="flex items-start gap-3">
+              <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={!skip.has(g.name)} onChange={() => toggle(g.name)} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 font-medium"><TopicDot cat={g.name} />{g.name}<span className="text-xs font-normal text-muted-foreground tabular-nums">{g.items.length}</span></span>
+                {g.def && <span className="block">{g.def}</span>}
+                <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{t('splitFrom', groupCounts(g.items).slice(0, 3).map(([c, n]) => `${c} ${n}`).join(t('listComma')), examples(g))}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={close}>{t('cancel')}</AlertDialogCancel>
+          <AlertDialogAction disabled={!picked.length} onClick={() => applySplit(picked)}>{t('splitApply', picked.length)}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

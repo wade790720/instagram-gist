@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Lang, Post, Summaries, User } from '@/core';
+import type { Lang, Post, Split, Summaries, User } from '@/core';
 
 export interface Settings {
   apiKey: string; model: string; summaryModel: string; lang: Lang;
@@ -20,6 +20,7 @@ export interface DB {
   tourDue?: 'intro' | 'steps';
   settingsTourSeen?: boolean;
   shortFollowing?: number;
+  fixedAdded?: boolean;
 }
 export type Tab = 'following' | 'saved' | 'digests' | 'settings';
 interface AskBase { msg: string; ok: string; title?: string }
@@ -53,6 +54,7 @@ export const ui = {
   opened: new Set<string>(),
   ask: null as Ask | null,
   noBackOpen: false,
+  split: null as null | Split[],
   tidy: null as null | { merges: [string, string][]; defs: Record<string, string> },
   thumbsVersion: 0,
 };
@@ -65,7 +67,7 @@ export const useStore = () => useSyncExternalStore(subscribe, () => version);
 
 const STORED: Record<keyof DB, true> = {
   following: true, saved: true, summaries: true, settings: true, lastSync: true,
-  defs: true, clubHint: true, onboarded: true, tourDue: true, settingsTourSeen: true, shortFollowing: true,
+  defs: true, clubHint: true, onboarded: true, tourDue: true, settingsTourSeen: true, shortFollowing: true, fixedAdded: true,
 };
 export const DB_KEYS = Object.keys(STORED) as (keyof DB)[];
 

@@ -53,11 +53,65 @@ const TYPES: Record<number, PostType> = { 1: 'image', 2: 'video', 8: 'carousel' 
 const LANGS = {
   zh: {
     name: 'Traditional Chinese (Taiwan)', other: '其他', friends: '好友', tones: { key: '重點', method: '做法', action: '照做', caution: '留意' }, nameRule: 'exactly 2 Chinese characters',
-    topics: ['行銷', '商業', '科技', '設計', '藝術', '攝影', '時尚', '美食', '旅遊', '生活', '娛樂', '音樂', '心靈', '運動'],
+    topics: {
+      行銷: '社群經營、廣告、文案、品牌和銷售',
+      商業: '創業、經營、職場和產業趨勢',
+      理財: '投資、股票、加密貨幣、存錢和被動收入',
+      科技: '3C、手機、硬體和科技新聞',
+      程式: 'AI 工具、指令和寫程式技巧',
+      設計: '平面、介面、產品、室內和建築設計',
+      藝術: '繪畫、插畫、雕塑、手作和展覽',
+      攝影: '攝影作品、拍照技巧和器材',
+      剪輯: '影片剪輯、字幕和短影音拍攝教學',
+      時尚: '穿搭、服飾、鞋包和模特兒',
+      美髮: '剪髮、染燙和髮型設計',
+      彩妝: '化妝、保養和美甲',
+      美食: '餐廳、咖啡、甜點和食譜',
+      旅遊: '景點、住宿、行程和各地風景',
+      生活: '居家、日常、家庭和生活技巧',
+      寵物: '毛孩日常、照顧和可愛動物',
+      娛樂: '影視、明星、搞笑和遊戲',
+      動漫: '動畫、漫畫、角色和公仔',
+      音樂: '歌手、樂團、演奏和表演',
+      心靈: '自我成長、情緒、療癒和冥想',
+      語錄: '手寫字、金句和短文',
+      戀愛: '感情、分手和兩性相處',
+      命理: '占卜、星座、塔羅和心理測驗',
+      運動: '健身、球類、戶外和各種運動',
+      網紅: '以個人為主、看不出專業領域的創作者和公眾人物',
+    } as Record<string, string>,
+    fixed: ['網紅', '行銷'],
   },
   en: {
     name: 'English', other: 'Other', friends: 'Friends', tones: { key: 'Key', method: 'How', action: 'Do', caution: 'Watch' }, nameRule: 'one or two words',
-    topics: ['Marketing', 'Business', 'Tech', 'Design', 'Art', 'Photography', 'Fashion', 'Food', 'Travel', 'Lifestyle', 'Entertainment', 'Music', 'Wellbeing', 'Sports'],
+    topics: {
+      Marketing: 'Social media, ads, copywriting, branding and sales',
+      Business: 'Startups, management, careers and industry trends',
+      Finance: 'Investing, stocks, crypto, saving and passive income',
+      Tech: 'Gadgets, phones, hardware and tech news',
+      Coding: 'AI tools, prompts and programming tips',
+      Design: 'Graphic, interface, product, interior and building design',
+      Art: 'Painting, illustration, sculpture, crafts and exhibitions',
+      Photography: 'Photo work, shooting tips and camera gear',
+      'Video Editing': 'Editing, subtitles and how to shoot short videos',
+      Fashion: 'Outfits, clothing, shoes, bags and models',
+      Hair: 'Haircuts, color, perms and styling',
+      Beauty: 'Makeup, skincare and nails',
+      Food: 'Restaurants, coffee, desserts and recipes',
+      Travel: 'Sights, stays, itineraries and scenery',
+      Lifestyle: 'Home, daily life, family and life hacks',
+      Pets: 'Life with pets, pet care and cute animals',
+      Entertainment: 'Film, TV, celebrities, comedy and games',
+      Anime: 'Animation, comics, characters and figures',
+      Music: 'Singers, bands, instruments and performances',
+      Wellbeing: 'Personal growth, emotions, healing and meditation',
+      Quotes: 'Handwriting, sayings and short texts',
+      Relationships: 'Love, breakups and getting along as a couple',
+      Astrology: 'Fortune telling, zodiac, tarot and personality tests',
+      Sports: 'Fitness, ball games, outdoors and other sports',
+      Creators: 'Creators and public figures known for themselves, with no clear field',
+    } as Record<string, string>,
+    fixed: ['Creators', 'Marketing'],
   },
 };
 const lang = (l: string) => LANGS[l as Lang] || LANGS.en;
@@ -86,6 +140,10 @@ export function slimPost(m: IgMedia): Post {
 export const slimUser = (u: IgUser): User =>
   ({ id: idOf(u), username: u.username, name: u.full_name || '', private: !!u.is_private, verified: !!u.is_verified, mutual: false, pic: u.profile_pic_url || '' });
 
+/** Topics every library starts with. They are ordinary definitions, so the user can edit or delete them. */
+export const fixedTopics = (l: string): [string, string][] => lang(l).fixed.map(c => [c, lang(l).topics[c]]);
+/** What the AI is told about a built-in topic the user wrote nothing for. */
+export const builtInDef = (c: string, l: string): string | undefined => (Object.hasOwn(lang(l).topics, c) ? lang(l).topics[c] : undefined);
 export const friendsLabel = (l: string) => lang(l).friends;
 export const noBackFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && u.checked);
 export const uncheckedFriends = (users: User[], l: string) => users.filter(u => u.cat === friendsLabel(l) && !u.mutual && !u.checked);
@@ -195,12 +253,14 @@ export function itemText(x: Item, max = 300) {
 export function categorizePrompt(items: Item[], cats: string[], l: string, defs: Record<string, string> = {}) {
   const L = lang(l);
   const named = cats.filter(c => c !== L.friends);
-  const list = named.length ? named : [...L.topics, L.other];
+  const list = named.length ? named : [...Object.keys(L.topics), L.other];
+  const about = (c: string) => defs[c] || builtInDef(c, l);
   return [
-    'Sort these Instagram items (followed accounts or saved posts) into broad topic categories.',
-    ...(list.some(c => defs[c])
-      ? ["- Pick each item's category from this list. A name may be followed by what belongs in it:", ...list.map(c => (defs[c] ? `  ${c}: ${defs[c]}` : `  ${c}`))]
+    'Sort these Instagram items (followed accounts or saved posts) into topic categories.',
+    ...(list.some(about)
+      ? ["- Pick each item's category from this list. A name may be followed by what belongs in it:", ...list.map(c => (about(c) ? `  ${c}: ${about(c)}` : `  ${c}`))]
       : [`- Pick each item's category from this list: ${list.join(', ')}`]),
+    '- When a broad category and a narrower one both fit, pick the narrower one.',
     `- Only when an item fits none of them, create a new category in ${L.name}, ${L.nameRule}, in the same style as the list.`,
     `- Use "${L.other}" when you cannot tell.`,
     'Return only a JSON object that maps every item number to one category, e.g. {"1": "...", "2": "..."}.',
@@ -276,7 +336,7 @@ const SMALL = 5;
 export function sortTopics(items: Tagged[], defs: Record<string, string>, l: string, starters = false, keep: string[] = []) {
   const L = lang(l);
   const used = [...keep, ...groupCounts(items).map(([c]) => c)].filter(c => c !== L.friends);
-  return [...new Set([...used, ...(starters || !used.length ? [...L.topics, L.other] : []), ...Object.keys(defs)])];
+  return [...new Set([...used, ...(starters || !used.length ? [...Object.keys(L.topics), L.other] : []), ...Object.keys(defs)])];
 }
 
 export function topicsToKeep(items: Tagged[], defs: Record<string, string>, l: string, starters: boolean) {
@@ -344,6 +404,60 @@ export function parseTidy(answer: Record<string, unknown>, items: Tagged[], l: s
     .map(([c, d]) => [c, clip(d.trim(), 60)]));
   return { merges: merges.filter(([, to]) => !froms.has(to)), defs };
 }
+
+const BIG = 25;
+const MIN_SPLIT = 6;
+const MAX_SPLITS = 8;
+const SAMPLES = 60;
+export const bigTopics = (items: Tagged[], l: string) => tidyNames(items, l).filter(([, n]) => n >= BIG).map(([c]) => c);
+
+/** One question about all big topics together, so the total number of topics stays moderate. */
+export function splitPrompt(items: Item[], l: string) {
+  const L = lang(l);
+  const sample = (c: string) => {
+    const all = items.filter(x => x.cat === c);
+    const step = Math.max(1, all.length / SAMPLES);
+    return Array.from({ length: Math.min(all.length, SAMPLES) }, (_, i) => itemText(all[Math.floor(i * step)], 80));
+  };
+  return [
+    'A user sorts saved Instagram posts and followed accounts into topic categories. The categories below are too broad.',
+    `- Name up to ${MAX_SPLITS} narrower categories that stand out in the samples, the most useful first. Fewer is fine.`,
+    '- Pick concrete subjects the user would look for, e.g. skiing inside sports or hair inside fashion. No abstract or overlapping ones.',
+    `- Each one must gather at least ${MIN_SPLIT} items of the same kind, but not nearly all of a broad category.`,
+    `- Names are in ${L.name}, ${L.nameRule}, and not one of these: ${[...groupCounts(items).map(([c]) => c), L.friends, L.other].join(', ')}`,
+    `- For each, write one short line in ${L.name} that says what belongs in it (${l === 'zh' ? 'at most 25 characters' : 'at most 12 words'}).`,
+    'Return only JSON: {"new category": "definition"}.',
+    '',
+    ...bigTopics(items, l).map(c => `${c} (${items.filter(x => x.cat === c).length} items):\n${sample(c).join('\n')}\n`),
+  ].join('\n');
+}
+
+export function parseSplit(answer: Record<string, unknown>, items: Tagged[], l: string): Record<string, string> {
+  const taken = [...groupCounts(items).map(([c]) => c), lang(l).friends, lang(l).other];
+  return Object.fromEntries(Object.entries(answer)
+    .map(([c, d]) => [c.trim(), typeof d === 'string' ? clip(d.trim(), 60) : ''])
+    .filter(([c, d]) => c && d && fitsRule(c, l) && !taken.includes(c)).slice(0, MAX_SPLITS));
+}
+
+export const canMove = (x: Tagged, l: string) => !!x.cat && !x.manual && x.cat !== lang(l).friends;
+
+export const splitSortPrompt = (batch: Item[], topics: Record<string, string>) => [
+  'These Instagram items (followed accounts or saved posts) sit in broad categories, shown in brackets. Move the ones that belong in a narrower category.',
+  '- Narrower categories:',
+  ...Object.entries(topics).map(([c, d]) => (d ? `  ${c}: ${d}` : `  ${c}`)),
+  '- Pick one when it is what the item is mainly about. Use "" to leave the item where it is, also when you cannot tell.',
+  'Return only a JSON object that maps every item number to a narrower category or "", e.g. {"1": "...", "2": ""}.',
+  '',
+  ...batch.map((x, i) => `${i + 1}. [${x.cat}] ${itemText(x)}`),
+].join('\n');
+
+export interface Split { name: string; def: string; items: Item[] }
+/** `own`: empty topics the user added. They keep any size; a suggested topic needs enough items. */
+export const splitGroups = (topics: Record<string, string>, picks: Map<Item, unknown>, own: string[]): Split[] =>
+  Object.entries(topics)
+    .map(([name, def]) => ({ name, def, items: [...picks].filter(([, c]) => c === name).map(([x]) => x) }))
+    .filter(g => g.items.length >= (own.includes(g.name) ? 1 : MIN_SPLIT))
+    .sort((a, b) => b.items.length - a.items.length);
 
 export function deleteCat(items: Tagged[], summaries: Summaries, cat: string) {
   let n = 0;

@@ -35,7 +35,7 @@ export function Tour({ name }: { name: TourName }) {
   const [stops] = useState(() => STOPS[name].filter(s => s.target !== 'digest' || topicToDigest()));
   const [i, setI] = useState(name === 'main' && db.tourDue === 'intro' ? -1 : 0);
   const end = () => void endTour(name);
-  if (ui.noBackOpen || ui.ask || ui.tidy) return null;
+  if (ui.noBackOpen || ui.ask || ui.tidy || ui.split) return null;
   if (i < 0) return <Intro steps={stops.length} onStart={() => setI(0)} onSkip={end} />;
   return <Spotlight stop={stops[i]} n={i + 1} total={stops.length} onNext={i + 1 < stops.length ? () => setI(i + 1) : undefined} onEnd={end} />;
 }

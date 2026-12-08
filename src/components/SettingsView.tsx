@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowsRotateRight, ArrowUpRightFromSquare, BroomMotion, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
-import { friendsLabel, groupCounts, modelOptions, type Lang, type ModelTier } from '@/core';
-import { addTopic, checkAll, checkAllWait, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, startTour, tidyTopics } from '@/lib/actions';
+import { ArrowsRotateRight, ArrowUpRightFromSquare, BranchesDown, BroomMotion, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
+import { builtInDef, friendsLabel, groupCounts, modelOptions, type Lang, type ModelTier } from '@/core';
+import { addTopic, checkAll, checkAllWait, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, splitTopics, startTour, tidyTopics } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { allItems, askConfirm, DEFAULTS, db, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -63,6 +63,9 @@ export function SettingsView() {
 
       <Panel tour="data" title={t('sectionData')} help={t('lastSync', when(db.lastSync.saved), when(db.lastSync.following))}>
         <Row title={t('checkAll')} help={t('checkAllHelp')}><CheckAllButton /></Row>
+        <Row title={t('split')} help={t('splitHelp')}>
+          <Button variant="outline" disabled={ui.busy || !db.settings.apiKey} onClick={splitTopics}><BranchesDown />{t('split')}</Button>
+        </Row>
         <Row title={t('tidy')} help={t('tidyHelp')}>
           <Button variant="outline" disabled={ui.busy || !db.settings.apiKey} onClick={tidyTopics}><BroomMotion />{t('tidy')}</Button>
         </Row>
@@ -159,7 +162,7 @@ function TopicsPanel() {
               onBlur={e => void commitRename(e.currentTarget, c, topics)}
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
             <span className="w-10 text-xs text-muted-foreground tabular-nums">{counts.get(c) ?? 0}</span>
-            <Input key={'d' + c} defaultValue={db.defs[c] ?? ''} placeholder={t('topicDefPlaceholder')} aria-label={t('topicDef', c)}
+            <Input key={'d' + c} defaultValue={db.defs[c] ?? ''} placeholder={builtInDef(c, db.settings.lang) ?? t('topicDefPlaceholder')} aria-label={t('topicDef', c)}
               className="min-w-0 flex-1 basis-56" onBlur={e => { if (e.currentTarget.value.trim() !== (db.defs[c] ?? '')) void setTopicDef(c, e.currentTarget.value); }}
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
             <Button variant="ghost" size="icon" aria-label={t('deleteCatTitle', c)} aria-disabled={ui.busy || undefined}
