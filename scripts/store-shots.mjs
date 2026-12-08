@@ -27,7 +27,7 @@ const SHOTS = [
   { steps: `await tab('tabBookmarks'); await openNote();`, zh: '每個主題，<br>整理成一份筆記。', en: 'Turn each topic<br>into a one-page note.' },
   { steps: `await tab('tabBookmarks'); await openNote();
       const h = [...document.querySelectorAll('*')].find(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === msg('noteTensions')));
-      h.scrollIntoView({ block: 'start' }); document.scrollingElement.scrollBy(0, -140); await wait(400);`,
+      h.style.scrollMarginTop = '40px'; h.scrollIntoView({ block: 'start' }); await wait(400);`,
     zh: '說法哪裡不同、<br>這週先做什麼，一眼看懂。', en: 'See where advice disagrees,<br>and what to do this week.' },
   { steps: `await tab('tabFollowing');`, zh: '你追蹤的帳號，<br>也幫你分好類。', en: 'Know who you follow,<br>by topic.' },
   { steps: `const b = button(b => (b.getAttribute('aria-label') ?? '').includes(msg('moveTo')));
