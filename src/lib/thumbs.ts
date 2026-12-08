@@ -8,15 +8,20 @@ const key = (id: string) => `https://ig-sorter.invalid/thumb/${id}`;
 // Usernames never hold a slash, so avatars cannot collide with covers.
 const avatarKey = (name: string) => key(`avatar/${name}`);
 
+const REPORT_MS = 200; // each report redraws the whole page
+
 // ponytail: 12 at a time (avatars and covers together), no pauses; the CDN is not the rate-limited API.
 export async function pool<T>(todo: T[], job: (x: T) => Promise<void>, label: string) {
   const total = todo.length;
   let done = 0;
+  let reported = performance.now();
   if (total) progress(0, t(label, 0, total));
   const lane = async () => {
     for (let x; !ui.cancel?.signal.aborted && (x = todo.pop()) !== undefined; ) {
       try { await job(x); } catch {}
-      progress(++done / total, t(label, done, total));
+      if (++done < total && performance.now() - reported < REPORT_MS) continue;
+      reported = performance.now();
+      progress(done / total, t(label, done, total));
     }
   };
   await Promise.all(Array.from({ length: 12 }, lane));
@@ -55,21 +60,46 @@ export async function putCover(id: string, r: Response) {
   await (await caches.open(CACHE)).put(key(id), r);
 }
 
-export const clearThumbs = () => caches.delete(CACHE);
+export const clearThumbs = () => {
+  for (const i of loaded.values()) URL.revokeObjectURL(i.url);
+  loaded.clear();
+  return caches.delete(CACHE);
+};
 
 export const useThumb = (p: Post) => useCached(key(p.id));
 export const useAvatar = (name: string) => useCached(avatarKey(name));
 
+// Images stay loaded for a while after they leave the page, so a search or a tab switch does not blank them.
+interface Loaded { url: string; users: number }
+const MAX_IDLE = 400;
+const loaded = new Map<string, Loaded>();
+function keep(k: string, b: Blob) {
+  const image = { url: URL.createObjectURL(b), users: 0 };
+  loaded.set(k, image);
+  for (const [old, i] of [...loaded].filter(([, i]) => !i.users).slice(0, -MAX_IDLE)) {
+    URL.revokeObjectURL(i.url);
+    loaded.delete(old);
+  }
+  return image;
+}
+
 function useCached(k: string) {
-  const [src, setSrc] = useState<string>();
+  const [src, setSrc] = useState(() => loaded.get(k)?.url);
   const version = ui.thumbsVersion;
   useEffect(() => {
-    let url: string | undefined;
+    let image: Loaded | undefined;
     let live = true;
-    caches.open(CACHE).then(c => c.match(k)).then(r => r?.blob()).then(b => {
-      if (b && live) setSrc((url = URL.createObjectURL(b)));
-    });
-    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+    const take = (i: Loaded) => { image = i; i.users++; setSrc(i.url); };
+    const ready = loaded.get(k);
+    if (ready) take(ready);
+    else void caches.open(CACHE).then(c => c.match(k)).then(r => r?.blob()).then(b => { if (b && live) take(loaded.get(k) ?? keep(k, b)); });
+    return () => {
+      live = false;
+      if (!image) return;
+      image.users--;
+      // Back of the line: the longest unused goes first.
+      if (loaded.get(k) === image) { loaded.delete(k); loaded.set(k, image); }
+    };
   }, [k, version]);
   return src;
 }

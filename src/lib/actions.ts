@@ -515,8 +515,9 @@ export async function moveItem(x: Item, cat: string | null) {
   if (!c) return;
   x.cat = c;
   x.manual = true;
-  await save();
   emit();
+  await pause(32); // two frames: packing a big library for storage blocks the page, so draw first
+  await save();
 }
 
 export async function saveSettings(s: typeof db.settings) {
