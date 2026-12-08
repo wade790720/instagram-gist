@@ -4,13 +4,14 @@ import * as Core from '@/core';
 import type { User } from '@/core';
 import { hideClubHint, sync } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
-import { allItems, db, followersKnown, setView, ui } from '@/lib/store';
+import { allItems, db, followersKnown, onCovers, setView, ui } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ClubLink } from './ClubLink';
 import { Empty, TopicDigests } from './Digests';
 import { Avatar, TopicPicker, useProgressive } from './ItemParts';
 import { SavedGrid } from './SavedGrid';
+import { TopicCovers } from './TopicCovers';
 
 const inView = <T extends Core.Item>(items: T[]) => {
   const { cat, q } = ui.view;
@@ -42,8 +43,8 @@ function SavedList() {
   return (
     <>
       <ClubHint />
-      {cat && <div data-tour="digest" className="mx-8 mt-2 max-md:mx-4"><TopicDigests cat={cat} /></div>}
-      <SavedGrid posts={posts} cats={topicChoices()} />
+      {cat && <div data-tour="digest" className="mx-8 mt-2 mb-3 max-md:mx-4"><TopicDigests cat={cat} /></div>}
+      {onCovers() ? <TopicCovers /> : <SavedGrid posts={posts} cats={topicChoices()} />}
     </>
   );
 }
@@ -81,7 +82,7 @@ function FollowingList() {
 function UserGrid({ users, cats, compact, friendsLabel }: { users: User[]; cats: string[]; compact: boolean; friendsLabel: string }) {
   const { n, sentinel } = useProgressive(users.length, compact ? 120 : 60);
   return (
-    <div className="px-8 pt-2 pb-6 max-md:px-4">
+    <div className={cn('px-8 pt-2 pb-6 max-md:px-4', !ui.view.q && 'animate-in duration-150 fade-in-0')}>
       <ul className={cn('grid', compact ? 'grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-3' : 'grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-4')}>
         {users.slice(0, n).map(u => (
           <li key={u.id} className={cn('group tile relative flex flex-col items-center text-center transition-[box-shadow,scale] duration-[120ms] ease-[var(--ease-ui)] hover:shadow-[var(--shadow-border-hover)] active:scale-[.98]',

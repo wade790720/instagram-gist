@@ -4,6 +4,7 @@ import type { Lang, Post, Split, Summaries, User } from '@/core';
 export interface Settings {
   apiKey: string; model: string; summaryModel: string; lang: Lang;
   followView: 'grid' | 'compact';
+  savedView: 'topics' | 'posts';
 }
 export interface DB {
   following: User[];
@@ -35,6 +36,7 @@ export const DEFAULTS: Omit<Settings, 'lang'> = {
   model: 'gemini-3.5-flash-lite',
   summaryModel: 'gemini-3.8-flash',
   followView: 'grid',
+  savedView: 'topics',
 };
 export const uiLang = (): Lang => (chrome.i18n.getUILanguage().startsWith('zh') ? 'zh' : 'en');
 
@@ -90,6 +92,11 @@ export const progress = (p: number | 'busy', msg: string) => {
   else emit();
 };
 export const followersKnown = () => !!db.lastSync.following;
+/** The saved tab opens on one cover per topic, until a topic, a search or picking asks for posts. */
+export const onCovers = () => {
+  const { tab, cat, q } = ui.view;
+  return tab === 'saved' && !cat && !q && !ui.picked && db.settings.savedView === 'topics' && db.saved.some(p => p.cat);
+};
 export const allItems = () => [...db.following, ...db.saved];
 
 export const askConfirm = (a: AskBase & { danger?: boolean }) =>

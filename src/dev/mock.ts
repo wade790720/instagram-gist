@@ -1,8 +1,12 @@
 import zh from '../../public/_locales/zh_TW/messages.json';
 import en from '../../public/_locales/en/messages.json';
+import { builtInDef } from '@/core';
 import { putCover } from '@/lib/thumbs';
 
-const english = new URLSearchParams(globalThis.location?.search).get('lang') === 'en';
+const params = new URLSearchParams(globalThis.location?.search);
+const english = params.get('lang') === 'en';
+// ?many: every built-in topic, with real photos from picsum.photos.
+const many = params.has('many');
 const msgs = (english ? en : zh) as Record<string, { message: string }>;
 const cats = english
   ? ['Friends', 'Marketing', 'Tech', 'Design', 'Photography', 'Lifestyle', 'Music']
@@ -14,12 +18,13 @@ const following = Array.from({ length: 48 }, (_, i) => ({
     : ['Angie Wong', '設計實驗室｜AI × 設計', 'AI郵報', '凱文設計 Kevin', 'plantica', '朱德淮'])[i % 6],
   private: i % 3 === 0, mutual: i % 2 === 0, checked: 1, verified: false, pic: '', cat: i % 9 === 8 ? undefined : cats[i % cats.length],
 }));
-const saved = Array.from({ length: 24 }, (_, i) => ({
+const topics = '行銷 設計 美食 旅遊 攝影 商業 科技 時尚 生活 音樂 藝術 寵物 運動 娛樂 美髮 彩妝 剪輯 理財 程式 心靈 語錄 動漫 戀愛 命理 網紅'.split(' ').filter(c => builtInDef(c, 'zh'));
+const saved = Array.from({ length: many ? 240 : 24 }, (_, i) => ({
   id: 's' + i, code: 'C' + i, user: names[i % names.length], type: (['image', 'video', 'carousel'] as const)[i % 3], takenAt: 0, pic: '',
   caption: (english
     ? ['Comment "LEARN" and I will send you the full guide. Save this for the next time you get stuck.', 'Seven prompts that make your assistant think like a founder: market, leverage, traffic, systems.', 'Sales = pain point + solution. Three real examples, broken down.']
     : ['留言「LEARN」，我把整份資源發給你。看完先存起來，下次卡關時會用到。', '這七個指令讓 Claude 進入創辦人模式：從市場、槓桿、流量、系統等方向思考。', '銷售 = 痛點情境 + 解決方案。三個真實案例拆解。'])[i % 3],
-  alt: '', cat: cats[(i % 4) + 1],
+  alt: '', cat: many ? topics[Math.floor(topics.length * ((i * 0.618) % 1) ** 1.6)] : cats[(i % 4) + 1],
   ...(i % 7 === 6 ? { thumb: '' } : { thumb: 'mock', w: 1080, h: [1350, 1080, 1920, 1440][i % 4] }),
 }));
 function sampleCover(i: number, h: number) {
@@ -77,4 +82,5 @@ Object.assign(globalThis, {
   },
 });
 
-if (globalThis.caches) for (const [i, p] of saved.entries()) if ('h' in p) await putCover(p.id, sampleCover(i, p.h));
+const photo = (i: number, h: number) => fetch(`https://picsum.photos/seed/${i}/480/${Math.round(h * 4 / 9)}`).catch(() => sampleCover(i, h));
+if (globalThis.caches) await Promise.all(saved.map(async (p, i) => { if ('h' in p) await putCover(p.id, many ? await photo(i, p.h!) : sampleCover(i, p.h!)); }));

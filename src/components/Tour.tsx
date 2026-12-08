@@ -19,7 +19,7 @@ const firstList = () => ({ tab: db.saved.length ? 'saved' as const : 'following'
 const STOPS: Record<TourName, Stop[]> = {
   main: [
     { key: 'tourFilter', target: 'topics', view: firstList },
-    { key: 'tourMove', target: 'picker', view: firstList },
+    { key: 'tourMove', target: 'picker', view: () => ({ ...firstList(), cat: Core.groupCounts(db.saved)[0]?.[0] ?? '' }) },
     { key: 'tourDigest', target: 'digest', view: () => ({ tab: 'saved', cat: topicToDigest(), q: '' }), needsSync: true, align: 'end' },
     { key: 'tourNoBack', target: 'following', needsSync: true },
   ],

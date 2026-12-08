@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, HeartCrack, LayoutCells, LayoutCellsLarge, Magnifier, Pencil, Sparkles, SquareCheck, Tags, TrashBin } from '@gravity-ui/icons';
+import { ArrowLeft, ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, HeartCrack, LayoutCells, LayoutCellsLarge, LayoutColumns, Magnifier, Pencil, Sparkles, SquareCheck, Tags, TrashBin } from '@gravity-ui/icons';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import * as Core from '@/core';
 import { deleteTopic, digestPicked, sortRest, sync } from '@/lib/actions';
-import { t } from '@/lib/i18n';
-import { db, emit, followersKnown, save, setView, ui, type Tab } from '@/lib/store';
+import { t, when } from '@/lib/i18n';
+import { db, emit, followersKnown, onCovers, save, setView, ui, type Tab } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TopicInput } from './Sidebar';
@@ -26,20 +26,30 @@ export function TopBar() {
 
   return (
     <header className="shrink-0 border-b bg-background">
-      <div className="flex h-14 items-center gap-4 px-8 max-md:gap-2 max-md:px-4">
+      <div className="flex h-14 items-center gap-4 px-8 max-md:h-auto max-md:flex-wrap max-md:gap-x-2 max-md:px-4 max-md:pt-2.5">
         <div className="flex shrink-0 items-center gap-2.5">
           <img src="/icons/icon-48.png" alt="" className="size-6 rounded-md" />
           <span className="text-sm font-semibold max-sm:sr-only">{t('appShortName')}</span>
         </div>
-        <span className="flex-1" />
-        {list && (
+        <nav aria-label={t('sections')} className="flex gap-6 self-stretch md:ms-4 max-md:order-last max-md:h-10 max-md:basis-full">
+          {tabs.map(([id, label, n]) => (
+            <button key={id} data-tour={id === 'following' ? 'following' : undefined} aria-current={tab === id ? 'page' : undefined} onClick={() => setView({ tab: id, cat: '' })}
+              className={cn('relative flex h-full items-center gap-1.5 text-sm font-medium transition-colors duration-[120ms]',
+                'after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors after:duration-[120ms]',
+                tab === id ? 'text-foreground after:bg-foreground' : 'text-text-secondary after:bg-transparent hover:text-foreground')}>
+              {label}<span className="text-xs tabular-nums text-muted-foreground">{n}</span>
+            </button>
+          ))}
+        </nav>
+        <span className="flex-1 max-md:hidden" />
+        {list ? (
           <div className="relative w-72 min-w-0 shrink max-md:w-auto max-md:flex-1">
             <Magnifier className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" value={q} onChange={e => setView({ q: e.target.value })} placeholder={t('search')} aria-label={t('search')} className="!pl-9" />
           </div>
-        )}
+        ) : <span className="flex-1 md:hidden" />}
         <div className="flex shrink-0 items-center gap-1">
-          <IconButton label={t('sync')} onClick={sync} busy={ui.busy}>
+          <IconButton label={t('sync')} hint={t('lastSync', when(db.lastSync.saved), when(db.lastSync.following))} onClick={sync} busy={ui.busy}>
             <ArrowsRotateRight className={cn(ui.busy && 'animate-spin')} />
           </IconButton>
           <IconButton label={t('tabSettings')} onClick={() => setView({ tab: 'settings', cat: '' })} active={tab === 'settings'}>
@@ -47,16 +57,6 @@ export function TopBar() {
           </IconButton>
         </div>
       </div>
-      <nav aria-label={t('sections')} className="-mb-px flex gap-6 px-8 max-md:px-4">
-        {tabs.map(([id, label, n]) => (
-          <button key={id} data-tour={id === 'following' ? 'following' : undefined} aria-current={tab === id ? 'page' : undefined} onClick={() => setView({ tab: id, cat: '' })}
-            className={cn('relative flex h-10 items-center gap-1.5 text-sm font-medium transition-colors duration-[120ms]',
-              'after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors after:duration-[120ms]',
-              tab === id ? 'text-foreground after:bg-foreground' : 'text-text-secondary after:bg-transparent hover:text-foreground')}>
-            {label}<span className="text-xs tabular-nums text-muted-foreground">{n}</span>
-          </button>
-        ))}
-      </nav>
     </header>
   );
 }
@@ -72,18 +72,22 @@ export function ContextBar() {
 
   return (
     <div className="flex shrink-0 items-center gap-2 px-8 pt-5 pb-4 max-lg:flex-wrap max-md:px-4">
-      {editing && cat
-        ? <div className="w-64"><TopicInput cat={cat} done={() => setEditing(false)} /></div>
-        : <TopicChips list={list} />}
-      {cat && !editing && <TopicMenu cat={cat} onEdit={() => setEditing(true)} />}
-      {editing && <span className="flex-1" />}
-      {noBack > 0 && <Button variant="outline" onClick={() => { ui.noBackOpen = true; emit(); }}><HeartCrack />{t('noBackButton', noBack)}</Button>}
+      <div className={cn('flex min-w-0 flex-1 items-center gap-2', !onCovers() && 'max-lg:basis-full')}>
+        {tab === 'saved' && cat && db.settings.savedView === 'topics' && (
+          <Button variant="ghost" size="icon" aria-label={t('backToTopics')} title={t('backToTopics')} onClick={() => setView({ cat: '', q: '' })} className="-ms-2 shrink-0"><ArrowLeft /></Button>
+        )}
+        {editing && cat
+          ? <div className="w-64"><TopicInput cat={cat} done={() => setEditing(false)} /></div>
+          : onCovers()
+            ? <h1 className="min-w-0 flex-1 text-lg font-semibold">{t('topicCount', Core.groupCounts(list).length)}</h1>
+            : <TopicChips list={list} />}
+      </div>
       {untagged > 0 && onboarded() && (
         <Button variant="outline" aria-disabled={ui.busy} onClick={sortRest}><Sparkles />{t('sortRest', untagged)}</Button>
       )}
       {tab === 'saved' && <Button variant="outline" onClick={() => { ui.picked = new Set(); emit(); }}><SquareCheck />{t('pickPosts')}</Button>}
-      <Button variant="outline" onClick={manageTopics}><Tags />{t('manageTopics')}</Button>
-      {tab === 'following' && <ViewToggle />}
+      {tab === 'following' ? <FollowToggle /> : <SavedToggle />}
+      <MoreMenu cat={cat} noBack={noBack} onEdit={() => setEditing(true)} />
     </div>
   );
 }
@@ -117,6 +121,9 @@ function PickBar() {
     </div>
   );
 }
+
+const setSavedView = (savedView: 'topics' | 'posts') => { db.settings.savedView = savedView; void save(); setView({ cat: '', q: '' }); };
+const showAll = () => (ui.view.tab === 'saved' && !ui.picked ? setSavedView('posts') : setView({ cat: '' }));
 
 const GAP = 8;
 const chip = 'flex h-9 shrink-0 items-center gap-1.5 rounded-[calc(var(--radius)-2px)] border px-3 text-sm font-medium whitespace-nowrap shadow-[var(--shadow-xs)] max-sm:px-2.5 transition-[background-color,border-color,color] duration-[120ms] ease-[var(--ease-ui)]';
@@ -156,8 +163,8 @@ function TopicChips({ list }: { list: Core.Item[] }) {
 
   const more = ordered.length - fit;
   return (
-    <div ref={row} data-tour="topics" className="relative flex min-w-0 flex-1 items-center overflow-hidden py-px max-lg:basis-full" style={{ gap: GAP }}>
-      <button data-all onClick={() => setView({ cat: '' })} aria-current={!cat || undefined} className={cn(chip, !cat ? chipOn : chipOff)}>
+    <div ref={row} data-tour="topics" className="relative flex min-w-0 flex-1 items-center overflow-hidden py-px" style={{ gap: GAP }}>
+      <button data-all onClick={showAll} aria-current={!cat || undefined} className={cn(chip, !cat ? chipOn : chipOff)}>
         {t('all')}<span className="text-xs tabular-nums text-muted-foreground">{list.length}</span>
       </button>
       {ordered.map(([c, n], j) => (
@@ -218,42 +225,53 @@ function TopicOption({ cat, n, active, onPick }: { cat: string; n: number; activ
   );
 }
 
-function TopicMenu({ cat, onEdit }: { cat: string; onEdit: () => void }) {
+function MoreMenu({ cat, noBack, onEdit }: { cat: string; noBack: number; onEdit: () => void }) {
+  const editing = useRef(false);
   return (
     // modal={false}: "Delete" opens a confirm dialog, and a modal menu can leave the page unclickable.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t('topicActions', cat)} disabled={ui.busy} className="text-muted-foreground hover:text-foreground"><Ellipsis /></Button>
+        <Button variant="ghost" size="icon" aria-label={t('moreActions')} title={t('moreActions')} className="shrink-0 text-muted-foreground hover:text-foreground"><Ellipsis /></Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-40">
-        <DropdownMenuItem onSelect={onEdit}><Pencil />{t('editTopic')}</DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={() => deleteTopic(cat)}><TrashBin />{t('deleteCat')}</DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={e => { if (editing.current) { e.preventDefault(); editing.current = false; } }}>
+        {cat && <>
+          <DropdownMenuItem disabled={ui.busy} onSelect={() => { editing.current = true; onEdit(); }}><Pencil />{t('renameCat', cat)}</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" disabled={ui.busy} onSelect={() => deleteTopic(cat)}><TrashBin />{t('removeCat', cat)}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>}
+        {noBack > 0 && <DropdownMenuItem onSelect={() => { ui.noBackOpen = true; emit(); }}><HeartCrack />{t('noBackButton', noBack)}</DropdownMenuItem>}
+        <DropdownMenuItem onSelect={manageTopics}><Tags />{t('manageTopics')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function IconButton({ label, onClick, busy, active, children }: { label: string; onClick: () => void; busy?: boolean; active?: boolean; children: React.ReactNode }) {
+function IconButton({ label, hint, onClick, busy, active, children }: { label: string; hint?: string; onClick: () => void; busy?: boolean; active?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button variant="ghost" size="icon" onClick={onClick} aria-disabled={busy || undefined} aria-label={label} aria-pressed={active}
           className={cn('shrink-0 text-text-secondary hover:text-foreground', active && 'bg-row-active text-foreground')}>{children}</Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
+      <TooltipContent side="bottom">{label}{hint && <span className="block opacity-75">{hint}</span>}</TooltipContent>
     </Tooltip>
   );
 }
 
-function ViewToggle() {
-  const v = db.settings.followView;
-  const set = (followView: 'grid' | 'compact') => { db.settings.followView = followView; save(); emit(); };
-  const options = [['grid', LayoutCellsLarge, t('viewGrid')], ['compact', LayoutCells, t('viewCompact')]] as const;
+const setFollowView = (followView: 'grid' | 'compact') => { db.settings.followView = followView; void save(); emit(); };
+const FollowToggle = () => (
+  <ViewToggle value={db.settings.followView} onPick={setFollowView} options={[['grid', LayoutCellsLarge, t('viewGrid')], ['compact', LayoutCells, t('viewCompact')]]} />
+);
+const SavedToggle = () => (
+  <ViewToggle value={onCovers() ? 'topics' : ui.view.cat ? null : 'posts'} onPick={setSavedView} options={[['topics', LayoutCellsLarge, t('viewTopics')], ['posts', LayoutColumns, t('viewPosts')]]} />
+);
+
+function ViewToggle<T extends string>({ value, onPick, options }: { value: T | null; onPick: (v: T) => void; options: [T, typeof LayoutCells, string][] }) {
   return (
     <div role="group" aria-label={t('viewAs')} className="flex h-9 shrink-0 items-center gap-0.5 rounded-[calc(var(--radius)-2px)] border border-line-strong bg-card p-0.5 shadow-[var(--shadow-xs)]">
       {options.map(([id, Icon, label]) => (
-        <Button key={id} variant="ghost" size="icon-sm" aria-pressed={v === id} aria-label={label} title={label} onClick={() => set(id)}
-          className={cn('!size-[30px] rounded-[5px]! text-muted-foreground hover:text-foreground', v === id && 'bg-row-active text-foreground hover:!bg-row-active')}><Icon className="size-4" /></Button>
+        <Button key={id} variant="ghost" size="icon-sm" aria-pressed={value === id} aria-label={label} title={label} onClick={() => onPick(id)}
+          className={cn('!size-[30px] rounded-[5px]! text-muted-foreground hover:text-foreground', value === id && 'bg-row-active text-foreground hover:!bg-row-active')}><Icon className="size-4" /></Button>
       ))}
     </div>
   );

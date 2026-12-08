@@ -214,6 +214,9 @@
 .avatar-letter { background: oklch(0.9 0.04 var(--avatar-hue)); color: oklch(0.38 0.08 var(--avatar-hue)); }
 .dark .avatar-letter { background: oklch(0.3 0.05 var(--avatar-hue)); color: oklch(0.86 0.07 var(--avatar-hue)); }
 
+.topic-tint { background: oklch(0.95 0.02 var(--topic-hue)); color: oklch(0.38 0.07 var(--topic-hue)); }
+.dark .topic-tint { background: oklch(0.26 0.035 var(--topic-hue)); color: oklch(0.88 0.045 var(--topic-hue)); }
+
 .md-cite {
   display: inline-flex; align-items: center; justify-content: center; height: 1.45em; min-width: 1.45em; margin-inline: 1px; padding-inline: 0.25rem;
   border-radius: 0.3125rem; background: var(--row-active); color: var(--text-secondary);

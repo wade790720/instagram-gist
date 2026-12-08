@@ -4,7 +4,7 @@ import { groupCounts, isUser, noBackFriends, uncheckedFriends, type Split, type 
 import { applySplit, applyTidy, cancelRun } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
 import { refreshModels } from '@/lib/gemini';
-import { allItems, db, emit, ui, useStore } from '@/lib/store';
+import { allItems, db, emit, onCovers, ui, useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,8 @@ export function App() {
   const tour = !onboarded() || !allItems().length ? null : db.tourDue ? 'main' : tab === 'settings' && !db.settingsTourSeen ? 'settings' : null;
   const scroller = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(false);
-  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [tab, ui.view.cat]);
+  const covers = onCovers();
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [tab, ui.view.cat, covers]);
   useEffect(() => { void refreshModels(); }, [db.settings.apiKey]);
 
   return (
@@ -60,9 +61,11 @@ export function App() {
 }
 
 function StatusBar() {
+  // The sync button's tooltip already shows the last sync.
+  const text = ui.busy || ui.status === t('lastSync', when(db.lastSync.saved), when(db.lastSync.following)) ? '' : ui.status;
   return (
-    <footer className="flex min-h-9 shrink-0 items-center gap-3 border-t px-8 py-1.5 text-xs max-md:px-4">
-      <span role="status" className={cn('min-w-0 flex-1', ui.err ? 'text-destructive' : 'text-muted-foreground')}>{ui.busy ? '' : ui.status}</span>
+    <footer className={text ? 'flex min-h-9 shrink-0 items-center gap-3 border-t px-8 py-1.5 text-xs max-md:px-4' : 'sr-only'}>
+      <span role="status" className={cn('min-w-0 flex-1', ui.err ? 'text-destructive' : 'text-muted-foreground')}>{text}</span>
     </footer>
   );
 }
