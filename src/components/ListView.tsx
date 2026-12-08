@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowsRotateRight, CircleCheckFill, HeartCrack, HeartFill } from '@gravity-ui/icons';
+import { RefreshCw, BadgeCheck, HeartCrack, Heart } from 'lucide-react';
 import * as Core from '@/core';
 import type { User } from '@/core';
 import { hideClubHint, sync } from '@/lib/actions';
@@ -21,7 +21,7 @@ const topicChoices = () => [...new Set([...Core.groupCounts(allItems()).map(([c]
 export function ListView({ tab }: { tab: 'following' | 'saved' }) {
   if (!db[tab].length) return (
     <Empty text={t('empty')}>
-      <Button onClick={sync} aria-disabled={ui.busy}><ArrowsRotateRight />{t('sync')}</Button>
+      <Button onClick={sync} aria-disabled={ui.busy}><RefreshCw />{t('sync')}</Button>
     </Empty>
   );
   return tab === 'saved' ? <SavedList /> : <FollowingList />;
@@ -68,7 +68,7 @@ function FollowingList() {
                 onlyNoBack
                   ? 'border-transparent bg-[var(--tone-caution-text)] text-card'
                   : 'border-[color-mix(in_oklab,var(--tone-caution)_45%,transparent)] bg-[color-mix(in_oklab,var(--tone-caution)_14%,var(--card))] text-[var(--tone-caution-text)] hover:bg-[color-mix(in_oklab,var(--tone-caution)_24%,var(--card))]')}>
-              {onlyNoBack ? <HeartFill className="size-4" aria-hidden /> : <HeartCrack className="size-4" aria-hidden />}{onlyNoBack ? t('showAllFriends') : t('onlyNoBack', noBack.length)}
+              {onlyNoBack ? <Heart className="size-4 fill-current" aria-hidden /> : <HeartCrack className="size-4" aria-hidden />}{onlyNoBack ? t('showAllFriends') : t('onlyNoBack', noBack.length)}
             </button>
           )}
         </div>
@@ -89,7 +89,7 @@ function UserGrid({ users, cats, compact, friendsLabel }: { users: User[]; cats:
             <Avatar name={u.username} className={compact ? 'mb-1.5 size-11 text-base' : 'mb-3 size-16 text-xl'} />
             <span className={cn('flex w-full min-w-0 items-center justify-center gap-1 font-medium text-foreground', compact && 'text-xs')}>
               <span className="truncate">@{u.username}</span>
-              {u.verified && <CircleCheckFill aria-label={t('verified')} className={cn('shrink-0 text-sky-600', compact ? 'size-3.5' : 'size-4')} />}
+              {u.verified && <BadgeCheck role="img" aria-label={t('verified')} className={cn('shrink-0 fill-sky-600 text-card', compact ? 'size-3.5' : 'size-4')} />}
             </span>
             {!compact && <span className="w-full truncate text-xs text-muted-foreground">{u.name || ' '}</span>}
             {followersKnown() && u.cat === friendsLabel && !u.mutual && u.checked && <span className="rounded-[0.375rem] bg-row-hover px-2 text-[11px] leading-5 text-muted-foreground">{t('notFollowingBack')}</span>}

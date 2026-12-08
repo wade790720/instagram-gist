@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowsRotateRight, ArrowUpRightFromSquare, BranchesDown, BroomMotion, Pencil, Plus, Sparkles, TrashBin } from '@gravity-ui/icons';
+import { RefreshCw, ExternalLink, Split, BrushCleaning, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { builtInDef, friendsLabel, groupCounts, modelOptions, type Lang, type ModelTier } from '@/core';
 import { addTopic, checkAll, checkAllWait, clearAll, deleteTopic, renameTopic, resortAll, saveSettings, setTopicDef, splitTopics, startTour, tidyTopics } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';
@@ -79,7 +79,7 @@ export function SettingsView() {
           </Panel>
           <Panel title={t('sectionDanger')} help={t('sectionDangerHelp')}>
             <Row title={t('clearData')} help={t('clearDataHelp')}>
-              <Button variant="outline" disabled={ui.busy} onClick={clearAll} className="border-destructive/30! bg-transparent! text-destructive! hover:bg-destructive/10!"><TrashBin />{t('clearData')}</Button>
+              <Button variant="outline" disabled={ui.busy} onClick={clearAll} className="border-destructive/30! bg-transparent! text-destructive! hover:bg-destructive/10!"><Trash2 />{t('clearData')}</Button>
             </Row>
           </Panel>
         </>}
@@ -92,7 +92,7 @@ export function SettingsView() {
               <div className="flex flex-row-reverse flex-wrap items-center gap-x-4 gap-y-2"><ReportProblem /></div>
             </Row>
             <Row title={t('clubTitle')} help={t('clubLine')}>
-              <Button variant="outline" asChild data-icon="end"><a href={CLUB_URL} target="_blank" rel="noreferrer">{t('clubButton')}<ArrowUpRightFromSquare /></a></Button>
+              <Button variant="outline" asChild data-icon="end"><a href={CLUB_URL} target="_blank" rel="noreferrer">{t('clubButton')}<ExternalLink /></a></Button>
             </Row>
           </Panel>
         )}
@@ -112,7 +112,7 @@ function CheckAllButton() {
   }, [cooling]);
   return (
     <Button variant="outline" disabled={ui.busy || cooling || !db.saved.length} onClick={checkAll} className="tabular-nums">
-      <ArrowsRotateRight />{cooling ? t('checkAllIn', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) : t('checkAllShort')}
+      <RefreshCw />{cooling ? t('checkAllIn', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) : t('checkAllShort')}
     </Button>
   );
 }
@@ -160,8 +160,8 @@ function TopicsPanel() {
   return (
     <>
       <div data-tour="topic-tools" className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
-        <TopicTool Icon={BranchesDown} title={t('split')} help={t('splitHelp')} onClick={splitTopics} />
-        <TopicTool Icon={BroomMotion} title={t('tidy')} help={t('tidyHelp')} onClick={tidyTopics} />
+        <TopicTool Icon={Split} title={t('split')} help={t('splitHelp')} onClick={splitTopics} />
+        <TopicTool Icon={BrushCleaning} title={t('tidy')} help={t('tidyHelp')} onClick={tidyTopics} />
         <TopicTool Icon={Sparkles} title={t('recategorize')} help={t('recategorizeHelp')} onClick={resortAll} />
       </div>
       <Panel title={t('sectionTopics')} help={t('sectionTopicsHelp')}>
@@ -215,7 +215,7 @@ function TopicRow({ cat, n, topics }: { cat: string; n: number; topics: string[]
         <Input autoFocus name="name" defaultValue={cat} readOnly={ui.busy} aria-label={t('topicName')} className="w-32" />
         <Input name="def" defaultValue={db.defs[cat] ?? ''} placeholder={hint ?? t('topicDefPlaceholder')} aria-label={t('topicDef', cat)} className="min-w-0 flex-1 basis-56" />
         <div className="flex basis-full items-center gap-2">
-          <Button type="button" variant="ghost" disabled={ui.busy} onClick={() => void deleteTopic(cat)} className="-ms-2 text-destructive hover:text-destructive"><TrashBin />{t('deleteCat')}</Button>
+          <Button type="button" variant="ghost" disabled={ui.busy} onClick={() => void deleteTopic(cat)} className="-ms-2 text-destructive hover:text-destructive"><Trash2 />{t('deleteCat')}</Button>
           <span className="flex-1" />
           <Button type="button" variant="ghost" onClick={() => setEditing(false)}>{t('cancel')}</Button>
           <Button type="submit">{t('save')}</Button>

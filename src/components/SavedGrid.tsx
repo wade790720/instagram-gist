@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Check, Copy, PlayFill } from '@gravity-ui/icons';
+import { Check, Copy, Play } from 'lucide-react';
 import type { Post } from '@/core';
 import { t } from '@/lib/i18n';
 import { emit, ui } from '@/lib/store';
@@ -44,7 +44,7 @@ export function SavedGrid({ posts, cats }: { posts: Post[]; cats: string[] }) {
 
 function Card({ p, cats }: { p: Post; cats: string[] }) {
   const src = useThumb(p);
-  const TypeIcon = p.type === 'video' ? PlayFill : p.type === 'carousel' ? Copy : null;
+  const TypeIcon = p.type === 'video' ? Play : p.type === 'carousel' ? Copy : null;
   const picking = !!ui.picked;
   const on = !!ui.picked?.has(p.id);
   const toggle = () => { if (!ui.picked) return; if (on) ui.picked.delete(p.id); else ui.picked.add(p.id); emit(); };
@@ -64,7 +64,7 @@ function Card({ p, cats }: { p: Post; cats: string[] }) {
           </button>
         : <a href={`https://www.instagram.com/p/${p.code}/`} target="_blank" rel="noreferrer" title={p.caption.slice(0, 200)}
             aria-label={t('openPost', p.user)} className="absolute inset-0 z-10 rounded-xl focus-visible:outline-offset-[-2px]" />}
-      {TypeIcon && <TypeIcon aria-hidden className={cn('pointer-events-none absolute top-3 right-3 z-10 size-4 text-white drop-shadow-md', TypeIcon === PlayFill && 'translate-x-px')} />}
+      {TypeIcon && <TypeIcon aria-hidden className={cn('pointer-events-none absolute top-3 right-3 z-10 size-4 text-white drop-shadow-md', TypeIcon === Play && 'translate-x-px fill-current')} />}
       <div className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center gap-2 px-3 pb-3', src ? 'bg-gradient-to-t from-black/85 via-black/50 to-transparent pt-12' : 'bg-gradient-to-t from-card from-60% to-transparent pt-8')}>
         <Avatar name={p.user} className={cn('size-6 text-[10px]', src && 'outline-white/10')} />
         <span className={cn('min-w-0 flex-1 truncate text-xs font-medium', src ? 'text-white' : 'text-foreground')}>@{p.user}</span>

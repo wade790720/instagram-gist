@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, ChevronDown, Plus } from '@gravity-ui/icons';
+import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { Item } from '@/core';
 import { moveItem } from '@/lib/actions';
 import { t } from '@/lib/i18n';

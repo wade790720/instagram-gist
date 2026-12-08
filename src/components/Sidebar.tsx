@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowsRotateRight, Bookmark, Ellipsis, Gear, Pencil, Persons, Sparkles, TrashBin } from '@gravity-ui/icons';
+import { RefreshCw, Bookmark, Ellipsis, Settings, Pencil, Users, Sparkles, Trash2 } from 'lucide-react';
 import * as Core from '@/core';
 import { deleteTopic, renameTopic, sync } from '@/lib/actions';
 import { t } from '@/lib/i18n';
@@ -18,11 +18,11 @@ const off = 'text-text-secondary hover:bg-row-hover hover:text-foreground';
 export function Sidebar() {
   const { tab, cat } = ui.view;
   const digests = Object.values(db.summaries).reduce((n, l) => n + l.length, 0);
-  const nav: [Tab, typeof Persons, string, number?][] = [
-    ['following', Persons, t('tabFollowing'), db.following.length],
+  const nav: [Tab, typeof Users, string, number?][] = [
+    ['following', Users, t('tabFollowing'), db.following.length],
     ['saved', Bookmark, t('tabSaved'), db.saved.length],
     ['digests', Sparkles, t('tabBookmarks'), digests],
-    ['settings', Gear, t('tabSettings')],
+    ['settings', Settings, t('tabSettings')],
   ];
   const list = tab === 'following' || tab === 'saved' ? db[tab] : null;
 
@@ -34,7 +34,7 @@ export function Sidebar() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon-sm" onClick={sync} disabled={ui.busy} aria-label={t('sync')}>
-              <ArrowsRotateRight className={cn('size-4', ui.busy && 'animate-spin')} />
+              <RefreshCw className={cn('size-4', ui.busy && 'animate-spin')} />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">{t('sync')}</TooltipContent>
@@ -98,7 +98,7 @@ function TopicRow({ cat, n, active }: { cat: string; n: number; active: boolean 
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-40" onCloseAutoFocus={e => { if (skipFocusReturn.current) { e.preventDefault(); skipFocusReturn.current = false; } }}>
             <DropdownMenuItem onSelect={() => { skipFocusReturn.current = true; setEditing(true); }}><Pencil />{t('editTopic')}</DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => deleteTopic(cat)}><TrashBin />{t('deleteCat')}</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => deleteTopic(cat)}><Trash2 />{t('deleteCat')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowUpRightFromSquare, ArrowsRotateRight, Check, Sparkles } from '@gravity-ui/icons';
+import { ExternalLink, LoaderCircle, RefreshCw, Check, Sparkles } from 'lucide-react';
 import { saveSettings, sortRest, sync } from '@/lib/actions';
 import { keyProblem } from '@/lib/gemini';
 import { t } from '@/lib/i18n';
@@ -63,7 +63,7 @@ export function Welcome() {
               <li>
                 {t('s1Open')}{' '}
                 <a className="text-foreground underline underline-offset-4 [overflow-wrap:anywhere]" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-                  aistudio.google.com/apikey<ArrowUpRightFromSquare className="ms-1 inline size-[1em] align-[-0.1em]" />
+                  aistudio.google.com/apikey<ExternalLink className="ms-1 inline size-[1em] align-[-0.1em]" />
                 </a>
               </li>
               <li>{t('s1Create')}</li>
@@ -74,7 +74,7 @@ export function Welcome() {
               <Input type="password" autoComplete="off" placeholder="AIza…" aria-label={t('apiKey')} value={key}
                 onChange={e => setKey(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveKey(); }} />
               <Button onClick={saveKey} disabled={checking}>
-                {checking ? <><ArrowsRotateRight className="animate-spin" />{t('s1Checking')}</> : t('s1Save')}
+                {checking ? <><LoaderCircle className="animate-spin" />{t('s1Checking')}</> : t('s1Save')}
               </Button>
             </div>
             {err && <p role="alert" className="text-sm text-destructive">{err}</p>}
@@ -90,10 +90,10 @@ export function Welcome() {
             <p className="text-xs text-muted-foreground">{t('s2Time')}</p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={sync} aria-disabled={ui.busy}>
-                <ArrowsRotateRight className={cn(ui.busy && 'animate-spin')} />{t('sync')}
+                <RefreshCw className={cn(ui.busy && 'animate-spin')} />{t('sync')}
               </Button>
               <Button variant="outline" asChild data-icon="end">
-                <a href="https://www.instagram.com/" target="_blank" rel="noreferrer">{t('s2Open')}<ArrowUpRightFromSquare /></a>
+                <a href="https://www.instagram.com/" target="_blank" rel="noreferrer">{t('s2Open')}<ExternalLink /></a>
               </Button>
             </div>
             {ui.err && ui.status && <p role="alert" className="text-sm text-destructive">{ui.status}</p>}

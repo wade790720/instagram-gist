@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowsRotateRight, Check, ChevronDown, Ellipsis, Gear, HeartCrack, LayoutCells, LayoutCellsLarge, Magnifier, Pencil, Sparkles, SquareCheck, Tags, TrashBin } from '@gravity-ui/icons';
+import { RefreshCw, Check, ChevronDown, Ellipsis, Settings, HeartCrack, Grid3x3, LayoutGrid, Search, Pencil, Sparkles, SquareCheck, Tags, Trash2 } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import * as Core from '@/core';
 import { deleteTopic, digestPicked, sortRest, sync } from '@/lib/actions';
@@ -34,16 +34,16 @@ export function TopBar() {
         <span className="flex-1" />
         {list && (
           <div className="relative w-72 min-w-0 shrink max-md:w-auto max-md:flex-1">
-            <Magnifier className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" value={q} onChange={e => setView({ q: e.target.value })} placeholder={t('search')} aria-label={t('search')} className="!pl-9" />
           </div>
         )}
         <div className="flex shrink-0 items-center gap-1">
           <IconButton label={t('sync')} onClick={sync} busy={ui.busy}>
-            <ArrowsRotateRight className={cn(ui.busy && 'animate-spin')} />
+            <RefreshCw className={cn(ui.busy && 'animate-spin')} />
           </IconButton>
           <IconButton label={t('tabSettings')} onClick={() => setView({ tab: 'settings', cat: '' })} active={tab === 'settings'}>
-            <Gear />
+            <Settings />
           </IconButton>
         </div>
       </div>
@@ -187,7 +187,7 @@ function TopicSwitcher({ list, more }: { list: Core.Item[]; more: number }) {
         <PopoverPrimitive.Content align="end" sideOffset={6}
           className="z-50 flex w-72 flex-col rounded-[13px] border border-transparent bg-popover p-1 text-popover-foreground shadow-[var(--pop-shadow)]">
           <div className="relative mb-1">
-            <Magnifier className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input autoFocus value={find} onChange={e => setFind(e.target.value)} placeholder={t('findTopic')} aria-label={t('findTopic')}
               onKeyDown={e => { if (e.key === 'Enter' && shown[0]) pick(shown[0][0]); }}
               className="h-9 w-full rounded-sm bg-transparent pr-2 pl-8 text-sm placeholder:text-muted-foreground focus-visible:outline-offset-0" />
@@ -224,7 +224,7 @@ function TopicMenu({ cat, onEdit }: { cat: string; onEdit: () => void }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-40">
         <DropdownMenuItem onSelect={onEdit}><Pencil />{t('editTopic')}</DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={() => deleteTopic(cat)}><TrashBin />{t('deleteCat')}</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => deleteTopic(cat)}><Trash2 />{t('deleteCat')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -245,7 +245,7 @@ function IconButton({ label, onClick, busy, active, children }: { label: string;
 function ViewToggle() {
   const v = db.settings.followView;
   const set = (followView: 'grid' | 'compact') => { db.settings.followView = followView; save(); emit(); };
-  const options = [['grid', LayoutCellsLarge, t('viewGrid')], ['compact', LayoutCells, t('viewCompact')]] as const;
+  const options = [['grid', LayoutGrid, t('viewGrid')], ['compact', Grid3x3, t('viewCompact')]] as const;
   return (
     <div role="group" aria-label={t('viewAs')} className="flex h-9 shrink-0 items-center gap-0.5 rounded-[calc(var(--radius)-2px)] border border-line-strong bg-card p-0.5 shadow-[var(--shadow-xs)]">
       {options.map(([id, Icon, label]) => (

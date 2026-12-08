@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LifeRing } from '@gravity-ui/icons';
+import { LifeBuoy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getReporting, sendReport, setReporting } from '@/lib/error-log';
 
@@ -24,7 +24,7 @@ export function ReportProblem({ size = 'default', lang }: { size?: 'default' | '
   return (
     <>
       <Button type="button" variant="outline" size={size} onClick={report} aria-live="polite">
-        <LifeRing />{result ? text[result] : text.label}
+        <LifeBuoy />{result ? text[result] : text.label}
       </Button>
       {auto !== null && (
         <label className="flex items-center gap-2 text-sm text-muted-foreground">

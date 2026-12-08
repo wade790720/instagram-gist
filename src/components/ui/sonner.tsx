@@ -1,7 +1,7 @@
 "use client"
 
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheck, CircleInfo, TriangleExclamation, CircleXmark, ArrowsRotateRight } from "@gravity-ui/icons"
+import { CircleCheck, Info, TriangleAlert, CircleX, LoaderCircle } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
@@ -16,16 +16,16 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <CircleCheck className="size-4" />
         ),
         info: (
-          <CircleInfo className="size-4" />
+          <Info className="size-4" />
         ),
         warning: (
-          <TriangleExclamation className="size-4" />
+          <TriangleAlert className="size-4" />
         ),
         error: (
-          <CircleXmark className="size-4" />
+          <CircleX className="size-4" />
         ),
         loading: (
-          <ArrowsRotateRight className="size-4 animate-spin" />
+          <LoaderCircle className="size-4 animate-spin" />
         ),
       }}
       style={

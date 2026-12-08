@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowRotateLeft, Bulb, ChevronRight, Compass, ListCheck, Sparkles, TrashBin, TriangleExclamation } from '@gravity-ui/icons';
+import { Undo2, Lightbulb, ChevronRight, Compass, ListChecks, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
 import * as Core from '@/core';
 import type { Digest } from '@/core';
 import { branchDigest, createDigest, deleteDigest, editDigest, reviseDigest, undoDigest } from '@/lib/actions';
@@ -28,7 +28,7 @@ function WithSources({ text, d }: { text: string; d: Digest }) {
   });
 }
 
-const TONE_ICON: Record<Core.DigestTone, typeof Bulb> = { key: Bulb, method: Compass, action: ListCheck, caution: TriangleExclamation };
+const TONE_ICON: Record<Core.DigestTone, typeof Lightbulb> = { key: Lightbulb, method: Compass, action: ListChecks, caution: TriangleAlert };
 
 function DigestText({ d }: { d: Digest }) {
   return (
@@ -59,7 +59,7 @@ function Point({ p, d }: { p: Core.NotePoint; d: Digest }) {
   );
 }
 
-function NoteBlock({ tone, Icon, title, children }: { tone: Core.DigestTone; Icon: typeof Bulb; title: string; children: React.ReactNode }) {
+function NoteBlock({ tone, Icon, title, children }: { tone: Core.DigestTone; Icon: typeof Lightbulb; title: string; children: React.ReactNode }) {
   return (
     <section data-tone={tone} className="digest-line note-block">
       <h4 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[var(--tone-text)]"><Icon aria-hidden className="size-3.5" />{title}</h4>
@@ -86,14 +86,14 @@ function EditedNoteView({ d, note }: { d: Digest; note: Core.EditedNote }) {
         </section>
       ))}
       {note.tensions.length > 0 && (
-        <NoteBlock tone="caution" Icon={TriangleExclamation} title={t('noteTensions')}>
+        <NoteBlock tone="caution" Icon={TriangleAlert} title={t('noteTensions')}>
           <div className="flex flex-col gap-3 text-sm">
             {note.tensions.map((x, k) => <div key={k} className="grid gap-1 sm:grid-cols-2 sm:gap-4"><p><Point p={x.a} d={d} /></p><p><Point p={x.b} d={d} /></p></div>)}
           </div>
         </NoteBlock>
       )}
       {note.actions.length > 0 && (
-        <NoteBlock tone="action" Icon={ListCheck} title={t('noteActions')}>
+        <NoteBlock tone="action" Icon={ListChecks} title={t('noteActions')}>
           <ul className="flex flex-col gap-1 ps-[1.15rem] text-sm">{note.actions.map((a, k) => <li key={k} className="note-point">{a}</li>)}</ul>
         </NoteBlock>
       )}
@@ -186,8 +186,8 @@ function DigestBody({ cat, i, d }: { cat: string; i: number; d: Digest }) {
           : <span className="px-1 text-xs text-muted-foreground">{t('upToDate')}</span>}
         {!d.edited && <Button size="sm" variant="secondary" disabled={ui.busy} onClick={() => editDigest(cat, i)}><Sparkles />{t('makeNote')}</Button>}
         <span className="flex-1" />
-        {d.prev && <Button size="sm" variant="ghost" disabled={ui.busy} onClick={() => undoDigest(cat, i)}><ArrowRotateLeft />{t('undo')}</Button>}
-        <Button size="sm" variant="ghost" disabled={ui.busy} onClick={() => deleteDigest(cat, i)} className="text-destructive hover:text-destructive"><TrashBin />{t('deleteDigest')}</Button>
+        {d.prev && <Button size="sm" variant="ghost" disabled={ui.busy} onClick={() => undoDigest(cat, i)}><Undo2 />{t('undo')}</Button>}
+        <Button size="sm" variant="ghost" disabled={ui.busy} onClick={() => deleteDigest(cat, i)} className="text-destructive hover:text-destructive"><Trash2 />{t('deleteDigest')}</Button>
       </div>
     </>
   );

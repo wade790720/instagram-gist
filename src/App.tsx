@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowUp } from '@gravity-ui/icons';
+import { ArrowRight, ArrowUp } from 'lucide-react';
 import { groupCounts, isUser, noBackFriends, uncheckedFriends, type Split, type User } from '@/core';
 import { applySplit, applyTidy, cancelRun } from '@/lib/actions';
 import { t, when } from '@/lib/i18n';

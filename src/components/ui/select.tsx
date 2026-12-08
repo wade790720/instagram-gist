@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { Check, ChevronDown, ChevronUp } from '@gravity-ui/icons';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { Select as SelectPrimitive } from "radix-ui"
 
 function Select({

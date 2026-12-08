@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowsRotateRight, Copy, Plus } from '@gravity-ui/icons';
+import { ArrowRight, RefreshCw, Copy, Plus } from 'lucide-react';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { TopicDot } from './TopicDot';
@@ -69,7 +69,7 @@ export function SyncFigure() {
       <Then />
       <div className="w-40 shrink-0 space-y-2 text-xs max-sm:w-auto">
         <span className="flex items-center gap-1.5">
-          <span className="flex flex-1 items-center justify-center gap-1 rounded-sm bg-primary px-2 py-1.5 font-medium text-primary-foreground"><ArrowsRotateRight className="size-3.5" />{t('sync')}</span>
+          <span className="flex flex-1 items-center justify-center gap-1 rounded-sm bg-primary px-2 py-1.5 font-medium text-primary-foreground"><RefreshCw className="size-3.5" />{t('sync')}</span>
           <Mark n={2} />
         </span>
         <span className="block h-1.5 overflow-hidden rounded-full bg-card"><span className="block h-full w-2/5 rounded-full bg-primary" /></span>
