@@ -1,5 +1,9 @@
 # Instagram 整理師（instagram-gist）
 
+[![version](https://img.shields.io/github/manifest-json/v/wade790720/instagram-gist?filename=public%2Fmanifest.json&label=version)](public/manifest.json)
+[![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-4285F4?logo=googlechrome&logoColor=white)](#安裝)
+[![license](https://img.shields.io/github/license/wade790720/instagram-gist)](LICENSE)
+
 ![Instagram 整理師：收藏的貼文自動分好類](docs/images/screenshot.png)
 
 Chrome 擴充功能：把你的 IG 追蹤名單和收藏自動分類，再為每個收藏分類產生重點摘要。
